@@ -1,0 +1,329 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Ban, CalendarPlus, CheckCircle2, KeyRound, Pencil, Smartphone } from 'lucide-react';
+import { PageHeader } from '@/components/Layout';
+import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, SecretBox, Select, Textarea } from '@/components/ui';
+import { useAuth } from '@/auth/AuthProvider';
+import { useAsync } from '@/lib/useAsync';
+import { ago, daysLeft, fmtDate, toDateInput } from '@/lib/format';
+import { BUSINESS_TYPES, hisabix, licenceState, type BusinessType, type Shop } from './api';
+import { AuditList } from '@/pages/AuditPage';
+
+type Dialog =
+  | { kind: 'block' }
+  | { kind: 'licence' }
+  | { kind: 'edit' }
+  | { kind: 'password'; userId: string; name: string; password?: string }
+  | null;
+
+export function ShopDetailPage() {
+  const { id = '' } = useParams();
+  const { operator } = useAuth();
+  const isOwner = operator?.role === 'owner';
+  const { data, error, loading, reload } = useAsync(() => hisabix.getShop(id), [id]);
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  /** Run a change, then reload; errors show at the top. */
+  async function act(fn: () => Promise<unknown>, close = true) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await fn();
+      if (close) setDialog(null);
+      await reload();
+      return true;
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Failed');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading && !data) return <Loading />;
+  if (error || !data) return <ErrorBox>{error ?? 'Not found'}</ErrorBox>;
+  const { shop, users, devices, voice, history } = data;
+  const st = licenceState(shop);
+  const d = daysLeft(shop.licence_expires_at);
+  const activeDevices = devices.filter((x) => x.is_active).length;
+
+  return (
+    <>
+      <Link to="/hisabix/shops" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800 mb-3">
+        <ArrowLeft size={15} /> Shops
+      </Link>
+      <PageHeader
+        title={shop.name}
+        subtitle={`${shop.code} · ${BUSINESS_TYPES[shop.business_type] ?? shop.business_type}${shop.phone ? ` · ${shop.phone}` : ''}`}
+        actions={
+          isOwner &&
+          (shop.status === 'blocked' ? (
+            <Button disabled={busy} onClick={() => act(() => hisabix.setStatus(shop.id, 'active'))}>
+              <CheckCircle2 size={16} /> Unblock
+            </Button>
+          ) : (
+            <Button variant="danger" onClick={() => setDialog({ kind: 'block' })}>
+              <Ban size={16} /> Block shop
+            </Button>
+          ))
+        }
+      />
+      <div className="mb-4"><ErrorBox>{actionError}</ErrorBox></div>
+      {shop.status === 'blocked' && (
+        <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <b>Blocked.</b> The app stops new bills and voice at its next licence check (on opening the app, when online).
+          {shop.blocked_reason && <> Reason shown to the shop: “{shop.blocked_reason}”.</>}
+        </div>
+      )}
+
+      <div className="grid xl:grid-cols-3 gap-6">
+        <Card
+          title="Licence"
+          actions={isOwner && <Button variant="ghost" onClick={() => setDialog({ kind: 'licence' })}><Pencil size={15} /> Edit</Button>}
+        >
+          <div className="flex items-center gap-3 mb-3">
+            <Badge tone={st.tone}>{st.label}</Badge>
+            <span className="text-sm text-slate-600">
+              until <b>{fmtDate(shop.licence_expires_at)}</b> ({d >= 0 ? `${d} days left` : `${-d} days ago`})
+            </span>
+          </div>
+          <div className="text-sm text-slate-600 mb-4">Devices: <b>{activeDevices} / {shop.max_devices}</b> in use</div>
+          {isOwner && (
+            <div className="flex flex-wrap gap-2">
+              {[1, 3, 6, 12].map((m) => (
+                <Button key={m} variant="secondary" disabled={busy} onClick={() => act(() => hisabix.extendLicence(shop.id, m))}>
+                  <CalendarPlus size={15} /> +{m} mo
+                </Button>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-slate-500 mt-3">Renewal adds to the current expiry, or to today if already expired. Shops get 7 grace days after expiry.</p>
+        </Card>
+
+        <Card title="Shop details" actions={isOwner && <Button variant="ghost" onClick={() => setDialog({ kind: 'edit' })}><Pencil size={15} /> Edit</Button>}>
+          <dl className="grid grid-cols-[120px_1fr] gap-y-2 text-sm">
+            <dt className="text-slate-500">Code</dt><dd className="font-mono">{shop.code}</dd>
+            <dt className="text-slate-500">Phone</dt><dd>{shop.phone ?? '—'}</dd>
+            <dt className="text-slate-500">Address</dt><dd>{shop.address ?? '—'}</dd>
+            <dt className="text-slate-500">Sells</dt><dd>{shop.business_note ?? '—'}</dd>
+            <dt className="text-slate-500">Salesman rates</dt><dd>{shop.salesman_can_edit_rate ? 'Can change' : 'Locked'}</dd>
+            <dt className="text-slate-500">Created</dt><dd>{fmtDate(shop.created_at)}</dd>
+          </dl>
+        </Card>
+
+        <Card title={`Voice usage · ${voice.total_30d} in 30 days`}>
+          <VoiceChart perDay={voice.per_day} />
+        </Card>
+
+        <Card title="Users" className="xl:col-span-3">
+          <table className="w-full text-sm">
+            <thead className="text-left text-slate-500">
+              <tr><th className="pb-2 font-medium">Name</th><th className="pb-2 font-medium">Login</th><th className="pb-2 font-medium">Role</th><th className="pb-2 font-medium">Last login</th><th /></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td className="py-2">{u.full_name} {!u.is_active && <Badge tone="red">Disabled</Badge>}</td>
+                  <td className="py-2 text-slate-600">{u.email}</td>
+                  <td className="py-2 capitalize">{u.role}</td>
+                  <td className="py-2 text-slate-600">{ago(u.last_sign_in_at)}</td>
+                  <td className="py-2 text-right space-x-2 whitespace-nowrap">
+                    {isOwner && (
+                      <>
+                        <Button variant="ghost" onClick={() => setDialog({ kind: 'password', userId: u.id, name: u.full_name })}>
+                          <KeyRound size={15} /> Reset password
+                        </Button>
+                        <Button variant="ghost" disabled={busy} onClick={() => act(() => hisabix.setUserActive(u.id, !u.is_active))}>
+                          {u.is_active ? 'Disable' : 'Enable'}
+                        </Button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+
+        <Card title="Devices" className="xl:col-span-3">
+          <p className="text-xs text-slate-500 mb-3">
+            Removing a device frees its slot for a new phone/PC. The removed device is locked out. Device codes (D01, D02…) are never reused because they are printed in bill numbers.
+          </p>
+          <table className="w-full text-sm">
+            <thead className="text-left text-slate-500">
+              <tr><th className="pb-2 font-medium">Code</th><th className="pb-2 font-medium">Device</th><th className="pb-2 font-medium">Activated</th><th className="pb-2 font-medium">Last seen</th><th className="pb-2 font-medium">Status</th><th /></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {devices.map((x) => (
+                <tr key={x.id}>
+                  <td className="py-2 font-mono">{x.code}</td>
+                  <td className="py-2 flex items-center gap-2"><Smartphone size={15} className="text-slate-400" /> {x.device_name ?? '—'}</td>
+                  <td className="py-2 text-slate-600">{fmtDate(x.activated_at)}</td>
+                  <td className="py-2 text-slate-600">{ago(x.last_seen_at)}</td>
+                  <td className="py-2">{x.is_active ? <Badge tone="green">Active</Badge> : <Badge tone="slate">Removed</Badge>}</td>
+                  <td className="py-2 text-right">
+                    <Button
+                      variant="ghost"
+                      disabled={busy || (!x.is_active && activeDevices >= shop.max_devices)}
+                      title={!x.is_active && activeDevices >= shop.max_devices ? 'No free slot' : undefined}
+                      onClick={() => act(() => hisabix.setDevice(x.id, !x.is_active))}
+                    >
+                      {x.is_active ? 'Remove' : 'Restore'}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+              {devices.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-slate-500">No device has logged in yet.</td></tr>}
+            </tbody>
+          </table>
+        </Card>
+
+        <Card title="History" className="xl:col-span-3">
+          <AuditList entries={history} showShop={false} />
+        </Card>
+      </div>
+
+      {dialog?.kind === 'block' && <BlockDialog busy={busy} onClose={() => setDialog(null)} onBlock={(r) => act(() => hisabix.setStatus(shop.id, 'blocked', r))} />}
+      {dialog?.kind === 'licence' && (
+        <LicenceDialog shop={shop} busy={busy} onClose={() => setDialog(null)} onSave={(p) => act(() => hisabix.setLicence(shop.id, p))} />
+      )}
+      {dialog?.kind === 'edit' && <EditDialog shop={shop} busy={busy} onClose={() => setDialog(null)} onSave={(p) => act(() => hisabix.updateShop(shop.id, p))} />}
+      {dialog?.kind === 'password' && (
+        <Modal title={`Reset password · ${dialog.name}`} onClose={() => setDialog(null)}>
+          {dialog.password ? (
+            <SecretBox label="New password" value={dialog.password} />
+          ) : (
+            <>
+              <p className="text-sm text-slate-600">A new password is generated. The old one stops working immediately; devices already logged in stay logged in.</p>
+              <ErrorBox>{actionError}</ErrorBox>
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setActionError(null);
+                  try {
+                    const r = await hisabix.resetPassword(dialog.userId);
+                    setDialog({ ...dialog, password: r.password });
+                  } catch (e) {
+                    setActionError(e instanceof Error ? e.message : 'Failed');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Generate new password
+              </Button>
+            </>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function VoiceChart({ perDay }: { perDay: Record<string, number> }) {
+  const days = Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(Date.now() + 5 * 3_600_000 - (29 - i) * 86_400_000).toISOString().slice(0, 10);
+    return { d, n: perDay[d] ?? 0 };
+  });
+  const max = Math.max(1, ...days.map((x) => x.n));
+  return (
+    <div>
+      <div className="flex items-end gap-[3px] h-28">
+        {days.map((x) => (
+          <div key={x.d} title={`${x.d}: ${x.n}`} className="flex-1 bg-brand/80 rounded-t" style={{ height: `${(x.n / max) * 100}%`, minHeight: x.n ? 3 : 1, opacity: x.n ? 1 : 0.25 }} />
+        ))}
+      </div>
+      <div className="flex justify-between text-xs text-slate-400 mt-1"><span>30 days ago</span><span>today</span></div>
+    </div>
+  );
+}
+
+function BlockDialog({ busy, onClose, onBlock }: { busy: boolean; onClose: () => void; onBlock: (reason: string) => void }) {
+  const [reason, setReason] = useState('');
+  return (
+    <Modal title="Block shop" onClose={onClose}>
+      <p className="text-sm text-slate-600">The shop's app stops new bills and voice at its next licence check. Old bills stay readable. You can unblock any time.</p>
+      <Field label="Reason (shown in the app)" hint="e.g. Payment pending">
+        <Textarea rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button variant="danger" disabled={busy} onClick={() => onBlock(reason.trim())}>Block</Button>
+      </div>
+    </Modal>
+  );
+}
+
+function LicenceDialog({ shop, busy, onClose, onSave }: {
+  shop: Shop; busy: boolean; onClose: () => void; onSave: (p: { expires_at: string; max_devices: number; note?: string }) => void;
+}) {
+  const [date, setDate] = useState(toDateInput(shop.licence_expires_at));
+  const [max, setMax] = useState(shop.max_devices);
+  const [note, setNote] = useState('');
+  return (
+    <Modal title="Edit licence" onClose={onClose}>
+      <Field label="Valid until"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label="Devices allowed" hint="Lowering it does not log out devices already in use; remove them below if needed.">
+        <Input type="number" min={1} max={50} value={max} onChange={(e) => setMax(Number(e.target.value))} />
+      </Field>
+      <Field label="Note (audit log)" hint="e.g. Paid 3 months cash, receipt #12">
+        <Input value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button
+          disabled={busy || !date}
+          // end of the chosen day, Pakistan time
+          onClick={() => onSave({ expires_at: new Date(`${date}T23:59:59+05:00`).toISOString(), max_devices: max, note: note.trim() || undefined })}
+        >
+          Save
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+function EditDialog({ shop, busy, onClose, onSave }: {
+  shop: Shop; busy: boolean; onClose: () => void;
+  onSave: (p: { name: string; phone: string | null; address: string | null; business_type: BusinessType; business_note: string | null; salesman_can_edit_rate: boolean }) => void;
+}) {
+  const [f, setF] = useState({
+    name: shop.name, phone: shop.phone ?? '', address: shop.address ?? '', business_type: shop.business_type,
+    business_note: shop.business_note ?? '', salesman_can_edit_rate: shop.salesman_can_edit_rate,
+  });
+  return (
+    <Modal title="Edit shop" onClose={onClose}>
+      <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+      <Field label="Phone"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+      <Field label="Address"><Input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
+      <Field label="Type">
+        <Select value={f.business_type} onChange={(e) => setF({ ...f, business_type: e.target.value as BusinessType })}>
+          {Object.entries(BUSINESS_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </Select>
+      </Field>
+      <Field label="What they sell"><Input maxLength={200} value={f.business_note} onChange={(e) => setF({ ...f, business_note: e.target.value })} /></Field>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={f.salesman_can_edit_rate} onChange={(e) => setF({ ...f, salesman_can_edit_rate: e.target.checked })} />
+        Salesman can change rates
+      </label>
+      <p className="text-xs text-slate-500">The shop code is permanent and can&apos;t be changed.</p>
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button
+          disabled={busy || !f.name.trim()}
+          onClick={() =>
+            onSave({
+              name: f.name.trim(), phone: f.phone.trim() || null, address: f.address.trim() || null,
+              business_type: f.business_type, business_note: f.business_note.trim() || null, salesman_can_edit_rate: f.salesman_can_edit_rate,
+            })
+          }
+        >
+          Save
+        </Button>
+      </div>
+    </Modal>
+  );
+}

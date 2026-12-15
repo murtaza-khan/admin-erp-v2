@@ -1,0 +1,121 @@
+import { FunctionsHttpError } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase';
+
+/**
+ * Hisabix operator API = the `admin` edge function in bolo_bill/supabase/functions/admin.
+ * Every call is checked on the server (operator role + audit log); the browser
+ * never holds a service key.
+ */
+
+export type BusinessType =
+  | 'cosmetics' | 'grocery' | 'pharmacy' | 'hardware' | 'garments' | 'electronics' | 'stationery' | 'general' | 'other';
+
+export const BUSINESS_TYPES: Record<BusinessType, string> = {
+  cosmetics: 'Cosmetics / General store',
+  grocery: 'Grocery / Kiryana',
+  pharmacy: 'Medical / Pharmacy',
+  hardware: 'Hardware / Electric / Sanitary',
+  garments: 'Garments / Cloth / Shoes',
+  electronics: 'Mobile / Electronics',
+  stationery: 'Stationery / Books',
+  general: 'General',
+  other: 'Other',
+};
+
+export interface Operator { name: string; role: 'owner' | 'support'; email: string }
+
+export interface ShopRow {
+  id: string;
+  code: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  business_type: BusinessType;
+  status: 'active' | 'blocked';
+  blocked_reason: string | null;
+  licence_expires_at: string;
+  max_devices: number;
+  created_at: string;
+  owner_name: string | null;
+  owner_email: string | null;
+  users: number;
+  devices_active: number;
+  last_seen_at: string | null;
+  voice_30d: number;
+  voice_today: number;
+}
+
+export interface Shop {
+  id: string; code: string; name: string; phone: string | null; address: string | null;
+  business_type: BusinessType; business_note: string | null; status: 'active' | 'blocked'; blocked_reason: string | null;
+  licence_expires_at: string; max_devices: number; salesman_can_edit_rate: boolean; created_at: string;
+}
+export interface ShopUser {
+  id: string; full_name: string; role: 'owner' | 'salesman'; is_active: boolean; created_at: string;
+  email: string | null; last_sign_in_at: string | null;
+}
+export interface Device {
+  id: string; code: string; device_name: string | null; is_active: boolean; activated_at: string; last_seen_at: string; user_id: string | null;
+}
+export interface AuditEntry {
+  id: number; at: string; operator: string | null; action: string; shop_id: string | null;
+  details: Record<string, unknown>; shops?: { code: string; name: string } | null;
+}
+export interface ShopDetail {
+  shop: Shop;
+  users: ShopUser[];
+  devices: Device[];
+  voice: { total_30d: number; per_day: Record<string, number> };
+  history: AuditEntry[];
+}
+
+export interface CreateShopInput {
+  name: string; phone?: string; address?: string; business_type: BusinessType; business_note?: string;
+  owner_name: string; owner_email: string; owner_password?: string;
+  code?: string; code_prefix?: string; months: number; max_devices: number; salesman_can_edit_rate: boolean;
+}
+export interface CreateShopResult { shop_id: string; code: string; owner_email: string; owner_password: string; expires_at: string }
+
+async function call<T>(action: string, params: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('admin', { body: { action, ...params } });
+  if (error) {
+    let msg = error.message;
+    if (error instanceof FunctionsHttpError) {
+      try {
+        const body = await error.context.json();
+        msg = body.error ?? body.message ?? msg;
+      } catch { /* keep generic message */ }
+    }
+    throw new Error(msg);
+  }
+  return data as T;
+}
+
+export const hisabix = {
+  me: () => call<Operator>('me'),
+  listShops: () => call<{ shops: ShopRow[] }>('list_shops').then((r) => r.shops),
+  getShop: (shopId: string) => call<ShopDetail>('get_shop', { shop_id: shopId }),
+  createShop: (input: CreateShopInput) => call<CreateShopResult>('create_shop', { ...input }),
+  updateShop: (shopId: string, patch: Partial<Pick<Shop, 'name' | 'phone' | 'address' | 'business_type' | 'business_note' | 'salesman_can_edit_rate'>>) =>
+    call<{ ok: true }>('update_shop', { shop_id: shopId, ...patch }),
+  extendLicence: (shopId: string, months: number, note?: string) =>
+    call<{ ok: true }>('set_licence', { shop_id: shopId, extend_months: months, note }),
+  setLicence: (shopId: string, p: { expires_at?: string; max_devices?: number; note?: string }) =>
+    call<{ ok: true }>('set_licence', { shop_id: shopId, ...p }),
+  setStatus: (shopId: string, status: 'active' | 'blocked', reason?: string) =>
+    call<{ ok: true }>('set_status', { shop_id: shopId, status, reason }),
+  setDevice: (deviceId: string, isActive: boolean) => call<{ ok: true }>('set_device', { device_id: deviceId, is_active: isActive }),
+  resetPassword: (userId: string) => call<{ password: string }>('reset_password', { user_id: userId }),
+  setUserActive: (userId: string, isActive: boolean) => call<{ ok: true }>('set_user_active', { user_id: userId, is_active: isActive }),
+  audit: (shopId?: string) => call<{ entries: AuditEntry[] }>('list_audit', shopId ? { shop_id: shopId } : {}).then((r) => r.entries),
+};
+
+/** Licence state shown as a coloured badge everywhere. */
+export function licenceState(s: Pick<ShopRow, 'status' | 'licence_expires_at'>) {
+  if (s.status === 'blocked') return { label: 'Blocked', tone: 'red' as const };
+  const d = Math.floor((new Date(s.licence_expires_at).getTime() - Date.now()) / 86_400_000);
+  if (d < -7) return { label: 'Expired', tone: 'red' as const };
+  if (d < 0) return { label: `Grace (${7 + d}d left)`, tone: 'orange' as const };
+  if (d <= 7) return { label: `Expires in ${d}d`, tone: 'orange' as const };
+  return { label: 'Active', tone: 'green' as const };
+}
