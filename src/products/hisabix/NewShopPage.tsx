@@ -1,19 +1,27 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/Layout';
 import { Button, Card, ErrorBox, Field, Input, SecretBox, Select } from '@/components/ui';
 import { fmtDate } from '@/lib/format';
+import { useAuth } from '@/auth/AuthProvider';
+import { erp } from '@/products/erp/api';
 import { BUSINESS_TYPES, hisabix, type BusinessType, type CreateShopResult } from './api';
 
 export function NewShopPage() {
+  // Opened from an ERP workspace whose plan includes Hisabix: ?name=…&erpWorkspaceId=…
+  const [params] = useSearchParams();
+  const erpWorkspaceId = params.get('erpWorkspaceId');
   const [f, setF] = useState({
-    name: '', phone: '', address: '', business_type: 'general' as BusinessType, business_note: '',
+    name: params.get('name') ?? '', phone: '', address: '', business_type: 'general' as BusinessType, business_note: '',
     owner_name: '', owner_email: '', owner_password: '', code: '', code_prefix: 'SHL',
     months: 1, max_devices: 2, salesman_can_edit_rate: true,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<CreateShopResult | null>(null);
+  // For a shop made for an ERP workspace: did the ERP's state reach it?
+  const [erpSync, setErpSync] = useState<string | null>(null);
+  const { erp: erpSession } = useAuth();
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
 
   async function submit(e: FormEvent) {
@@ -21,16 +29,38 @@ export function NewShopPage() {
     setBusy(true);
     setError(null);
     try {
-      setDone(
-        await hisabix.createShop({
+      const created = await hisabix.createShop({
           ...f,
           code: f.code.trim() || undefined,
           owner_password: f.owner_password || undefined,
           phone: f.phone || undefined,
           address: f.address || undefined,
           business_note: f.business_note || undefined,
-        }),
-      );
+          erp_workspace_id: erpWorkspaceId ?? undefined,
+        });
+      setDone(created);
+      // The shop now follows the workspace, but only once the ERP sends its
+      // state; until then it runs on the licence chosen above.
+      if (erpWorkspaceId) {
+        if (!erpSession) {
+          setErpSync('Sign in to the ERP and press "Sync now" on the workspace, so this shop follows its plan.');
+        } else {
+          try {
+            const status = await erp.syncHisabix(erpWorkspaceId);
+            setErpSync(
+              status.state === 'ok'
+                ? status.blockReason
+                  ? `Linked. The ERP says this shop is blocked: ${status.blockReason}`
+                  : 'Linked. The shop now follows the ERP workspace\'s plan and licence.'
+                : status.state === 'not_configured'
+                  ? 'Linked, but the ERP API has no Hisabix sync settings, so the shop keeps its own licence for now.'
+                  : `Linked, but sending the ERP state failed: ${status.lastError ?? 'unknown error'}. Press "Sync now" on the workspace.`,
+            );
+          } catch (err) {
+            setErpSync(`Linked, but sending the ERP state failed: ${err instanceof Error ? err.message : 'error'}. Press "Sync now" on the workspace.`);
+          }
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed');
     } finally {
@@ -50,6 +80,7 @@ export function NewShopPage() {
               <dt className="text-slate-500">Licence until</dt><dd>{fmtDate(done.expires_at)}</dd>
             </dl>
             <SecretBox label="Owner password" value={done.owner_password} />
+            {erpSync && <p className="text-sm rounded-lg bg-blue-50 border border-blue-200 text-blue-900 p-3">{erpSync}</p>}
             <div className="flex gap-2">
               <Link to={`/hisabix/shops/${done.shop_id}`}><Button>Open shop</Button></Link>
               <Link to="/hisabix/shops"><Button variant="secondary">All shops</Button></Link>
@@ -63,6 +94,12 @@ export function NewShopPage() {
   return (
     <>
       <PageHeader title="New Hisabix shop" subtitle="Creates the shop, its owner login and the licence in one step" />
+      {erpWorkspaceId && (
+        <p className="mb-4 max-w-5xl text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+          For ERP workspace <Link className="underline" to={`/erp/workspaces/${erpWorkspaceId}`}>{params.get('name') ?? erpWorkspaceId}</Link>, whose plan includes Hisabix.
+          The shop is not linked to the workspace automatically yet; its licence is managed here on the Hisabix side.
+        </p>
+      )}
       <form onSubmit={submit} className="grid lg:grid-cols-2 gap-6 max-w-5xl">
         <Card title="Shop">
           <div className="space-y-4">

@@ -6,7 +6,7 @@ import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, SecretBox,
 import { useAuth } from '@/auth/AuthProvider';
 import { useAsync } from '@/lib/useAsync';
 import { ago, daysLeft, fmtDate, toDateInput } from '@/lib/format';
-import { BUSINESS_TYPES, hisabix, licenceState, type BusinessType, type Shop } from './api';
+import { BUSINESS_TYPES, erpManaged, hisabix, licenceState, type BusinessType, type Shop } from './api';
 import { AuditList } from '@/pages/AuditPage';
 
 type Dialog =
@@ -75,6 +75,35 @@ export function ShopDetailPage() {
         <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <b>Blocked.</b> The app stops new bills and voice at its next licence check (on opening the app, when online).
           {shop.blocked_reason && <> Reason shown to the shop: “{shop.blocked_reason}”.</>}
+        </div>
+      )}
+
+      {shop.erp_workspace_id && (
+        <div
+          className={`mb-6 rounded-xl border p-4 text-sm ${
+            erpManaged(shop) && shop.erp_block_reason
+              ? 'border-red-200 bg-red-50 text-red-800'
+              : 'border-blue-200 bg-blue-50 text-blue-900'
+          }`}
+        >
+          <b>Linked to an ERP workspace.</b>{' '}
+          {erpManaged(shop) ? (
+            <>
+              The ERP decides this shop's licence:{' '}
+              {shop.erp_block_reason ? (
+                <>blocked — “{shop.erp_block_reason}”.</>
+              ) : shop.erp_licence_expires_at ? (
+                <>may bill until <b>{fmtDate(shop.erp_licence_expires_at)}</b> (plus 7 grace days).</>
+              ) : (
+                <>may bill, with no expiry.</>
+              )}{' '}
+              The shop's own licence date below is not used while it is linked. Last update from the ERP:{' '}
+              {fmtDate(shop.erp_synced_at!)}.
+            </>
+          ) : (
+            <>Waiting for the ERP to send this workspace's plan. Until it does, the shop's own licence below applies.</>
+          )}{' '}
+          <Link className="underline" to={`/erp/workspaces/${shop.erp_workspace_id}`}>Open the workspace</Link>
         </div>
       )}
 

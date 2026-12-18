@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthProvider';
 import { LoginPage } from '@/auth/LoginPage';
+import { RequireErp, RequireHisabix } from '@/auth/RequireProduct';
 import { Layout } from '@/components/Layout';
 import { Loading } from '@/components/ui';
 import { OverviewPage } from '@/pages/OverviewPage';
@@ -8,21 +9,37 @@ import { AuditPage } from '@/pages/AuditPage';
 import { ShopsPage } from '@/products/hisabix/ShopsPage';
 import { NewShopPage } from '@/products/hisabix/NewShopPage';
 import { ShopDetailPage } from '@/products/hisabix/ShopDetailPage';
-import { ErpPage } from '@/products/erp/ErpPage';
+import { ErpOverviewPage } from '@/products/erp/ErpOverviewPage';
+import { WorkspacesPage } from '@/products/erp/WorkspacesPage';
+import { NewWorkspacePage } from '@/products/erp/NewWorkspacePage';
+import { WorkspaceDetailPage } from '@/products/erp/WorkspaceDetailPage';
+import { UpgradeRequestsPage } from '@/products/erp/UpgradeRequestsPage';
+import { ErpAuditPage } from '@/products/erp/ErpAuditPage';
+import { OperatorsPage } from '@/products/erp/OperatorsPage';
 
 export function App() {
-  const { loading, operator } = useAuth();
+  const { loading, operator, hisabixOperator, signingIn } = useAuth();
   if (loading) return <Loading />;
-  if (!operator) return <LoginPage />;
+  if (!operator || signingIn) return <LoginPage />;
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<OverviewPage />} />
-        <Route path="hisabix/shops" element={<ShopsPage />} />
-        {operator.role === 'owner' && <Route path="hisabix/shops/new" element={<NewShopPage />} />}
-        <Route path="hisabix/shops/:id" element={<ShopDetailPage />} />
-        <Route path="erp" element={<ErpPage />} />
-        <Route path="audit" element={<AuditPage />} />
+        <Route element={<RequireHisabix />}>
+          <Route path="hisabix/shops" element={<ShopsPage />} />
+          {hisabixOperator?.role === 'owner' && <Route path="hisabix/shops/new" element={<NewShopPage />} />}
+          <Route path="hisabix/shops/:id" element={<ShopDetailPage />} />
+          <Route path="audit" element={<AuditPage />} />
+        </Route>
+        <Route path="erp" element={<RequireErp />}>
+          <Route index element={<ErpOverviewPage />} />
+          <Route path="workspaces" element={<WorkspacesPage />} />
+          <Route path="workspaces/new" element={<NewWorkspacePage />} />
+          <Route path="workspaces/:id" element={<WorkspaceDetailPage />} />
+          <Route path="upgrade-requests" element={<UpgradeRequestsPage />} />
+          <Route path="audit" element={<ErpAuditPage />} />
+          <Route path="operators" element={<OperatorsPage />} />
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

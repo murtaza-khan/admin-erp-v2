@@ -34,6 +34,7 @@ export function LoginPage() {
         <Field label="Password">
           <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </Field>
+        <p className="text-xs text-slate-500">Signs in to Hisabix and ERP-Ecom together. If your login exists in only one, you get that one.</p>
         {error && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
         <Button type="submit" className="w-full" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}

@@ -24,7 +24,21 @@ export const BUSINESS_TYPES: Record<BusinessType, string> = {
 
 export interface Operator { name: string; role: 'owner' | 'support'; email: string }
 
-export interface ShopRow {
+/**
+ * A shop linked to an ERP workspace follows that workspace once the ERP has
+ * pushed its state (`erp_synced_at` set): blocked with `erp_block_reason`, and
+ * licensed until `erp_licence_expires_at` (null = no expiry). Until then, and
+ * once unlinked, the shop's own licence columns apply. A manual block always
+ * applies. Mirrors `effectiveLicence` in the Hisabix functions.
+ */
+export interface ErpLicenceFields {
+  erp_workspace_id?: string | null;
+  erp_synced_at?: string | null;
+  erp_block_reason?: string | null;
+  erp_licence_expires_at?: string | null;
+}
+
+export interface ShopRow extends ErpLicenceFields {
   id: string;
   code: string;
   name: string;
@@ -45,7 +59,7 @@ export interface ShopRow {
   voice_today: number;
 }
 
-export interface Shop {
+export interface Shop extends ErpLicenceFields {
   id: string; code: string; name: string; phone: string | null; address: string | null;
   business_type: BusinessType; business_note: string | null; status: 'active' | 'blocked'; blocked_reason: string | null;
   licence_expires_at: string; max_devices: number; salesman_can_edit_rate: boolean; created_at: string;
@@ -73,6 +87,12 @@ export interface CreateShopInput {
   name: string; phone?: string; address?: string; business_type: BusinessType; business_note?: string;
   owner_name: string; owner_email: string; owner_password?: string;
   code?: string; code_prefix?: string; months: number; max_devices: number; salesman_can_edit_rate: boolean;
+  /** Links the new shop to the ERP workspace whose plan includes Hisabix. */
+  erp_workspace_id?: string;
+}
+export interface LinkedShop extends ErpLicenceFields {
+  id: string; code: string; name: string; status: 'active' | 'blocked';
+  licence_expires_at: string; max_devices: number; erp_workspace_id: string;
 }
 export interface CreateShopResult { shop_id: string; code: string; owner_email: string; owner_password: string; expires_at: string }
 
@@ -96,6 +116,10 @@ export const hisabix = {
   listShops: () => call<{ shops: ShopRow[] }>('list_shops').then((r) => r.shops),
   getShop: (shopId: string) => call<ShopDetail>('get_shop', { shop_id: shopId }),
   createShop: (input: CreateShopInput) => call<CreateShopResult>('create_shop', { ...input }),
+  findByErpWorkspace: (erpWorkspaceId: string) =>
+    call<{ shop: LinkedShop | null }>('find_by_erp_workspace', { erp_workspace_id: erpWorkspaceId }).then((r) => r.shop),
+  linkErpWorkspace: (shopId: string, erpWorkspaceId: string | null) =>
+    call<{ ok: true }>('link_erp_workspace', { shop_id: shopId, erp_workspace_id: erpWorkspaceId }),
   updateShop: (shopId: string, patch: Partial<Pick<Shop, 'name' | 'phone' | 'address' | 'business_type' | 'business_note' | 'salesman_can_edit_rate'>>) =>
     call<{ ok: true }>('update_shop', { shop_id: shopId, ...patch }),
   extendLicence: (shopId: string, months: number, note?: string) =>
@@ -111,9 +135,17 @@ export const hisabix = {
 };
 
 /** Licence state shown as a coloured badge everywhere. */
-export function licenceState(s: Pick<ShopRow, 'status' | 'licence_expires_at'>) {
+export function erpManaged(s: ErpLicenceFields): boolean {
+  return Boolean(s.erp_workspace_id && s.erp_synced_at);
+}
+
+export function licenceState(s: Pick<ShopRow, 'status' | 'licence_expires_at'> & ErpLicenceFields) {
   if (s.status === 'blocked') return { label: 'Blocked', tone: 'red' as const };
-  const d = Math.floor((new Date(s.licence_expires_at).getTime() - Date.now()) / 86_400_000);
+  const erp = erpManaged(s);
+  if (erp && s.erp_block_reason) return { label: 'Blocked by ERP', tone: 'red' as const };
+  const expires = erp ? s.erp_licence_expires_at ?? null : s.licence_expires_at;
+  if (expires === null) return { label: 'No expiry', tone: 'green' as const };
+  const d = Math.floor((new Date(expires).getTime() - Date.now()) / 86_400_000);
   if (d < -7) return { label: 'Expired', tone: 'red' as const };
   if (d < 0) return { label: `Grace (${7 + d}d left)`, tone: 'orange' as const };
   if (d <= 7) return { label: `Expires in ${d}d`, tone: 'orange' as const };

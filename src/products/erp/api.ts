@@ -1,0 +1,192 @@
+import type {
+  HisabixSyncStatus,
+  CreateOperatorInput,
+  CreateOperatorResult,
+  CreateOperatorWorkspaceInput,
+  CreateOperatorWorkspaceResult,
+  DecideUpgradeRequestInput,
+  LicenceState,
+  OperatorAuditEvent,
+  OperatorLoginResult,
+  OperatorOverview,
+  OperatorProfile,
+  OperatorUpgradeRequest,
+  OperatorWorkspaceDetail,
+  OperatorWorkspaceListParams,
+  OperatorWorkspaceRow,
+  Paged,
+  SetWorkspaceStatusInput,
+  UpdateOperatorInput,
+  UpdateOperatorSubscriptionInput,
+  UpgradeRequestStatus,
+} from './types';
+import type { Tone } from '@/components/ui';
+import { daysLeft } from '@/lib/format';
+
+/**
+ * ERP-Ecom operator API = `/api/operator/*` in erp-ecom/apps/api (module `operator`).
+ * Operators have their own accounts and token there; a workspace login is refused.
+ */
+
+export const ERP_API_URL = (import.meta.env.VITE_ERP_API_URL || 'http://localhost:3000/api').replace(/\/+$/, '');
+
+const STORAGE_KEY = 'omni-admin-erp';
+
+export interface ErpSession {
+  accessToken: string;
+  expiresAt: string;
+  operator: OperatorProfile;
+}
+
+// --- session store (localStorage + subscribers, read with useSyncExternalStore) ---
+
+let current: ErpSession | null = read();
+const listeners = new Set<() => void>();
+
+function read(): ErpSession | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as ErpSession;
+    if (!s.accessToken || new Date(s.expiresAt).getTime() <= Date.now()) {
+      localStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+function set(s: ErpSession | null) {
+  current = s;
+  if (s) localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+  else localStorage.removeItem(STORAGE_KEY);
+  listeners.forEach((l) => l());
+}
+
+export const erpSession = {
+  get: (): ErpSession | null => {
+    if (current && new Date(current.expiresAt).getTime() <= Date.now()) set(null);
+    return current;
+  },
+  subscribe(l: () => void) {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  },
+  clear: () => set(null),
+};
+
+// --- http ---
+
+export class ErpError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth) {
+    const s = erpSession.get();
+    if (!s) throw new ErpError('Not signed in to ERP', 401);
+    headers.Authorization = `Bearer ${s.accessToken}`;
+  }
+  let res: Response;
+  try {
+    res = await fetch(`${ERP_API_URL}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ErpError(`ERP API not reachable at ${ERP_API_URL}`, 0);
+  }
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  let json: unknown = undefined;
+  try {
+    json = text ? JSON.parse(text) : undefined;
+  } catch { /* not JSON */ }
+  if (!res.ok) {
+    const e = (json ?? {}) as { code?: string; message?: string | string[]; details?: Record<string, string[]> };
+    let msg = Array.isArray(e.message) ? e.message.join(', ') : e.message || `Request failed (${res.status})`;
+    if (e.details) {
+      const extra = Object.entries(e.details).map(([k, v]) => `${k}: ${v.join(', ')}`).join('; ');
+      if (extra) msg = `${msg} (${extra})`;
+    }
+    if (res.status === 401 && auth) {
+      set(null);
+      msg = 'ERP session ended — sign in again';
+    }
+    throw new ErpError(msg, res.status, e.code);
+  }
+  return json as T;
+}
+
+function qs(params: Record<string, string | number | undefined>) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+
+export const erp = {
+  async login(email: string, password: string): Promise<ErpSession> {
+    const r = await request<OperatorLoginResult>('POST', '/operator/auth/login', { email, password }, false);
+    set(r);
+    return r;
+  },
+  logout: () => set(null),
+  me: () => request<OperatorProfile>('GET', '/operator/me'),
+  overview: () => request<OperatorOverview>('GET', '/operator/overview'),
+  listWorkspaces: (p: OperatorWorkspaceListParams) =>
+    request<Paged<OperatorWorkspaceRow>>('GET', `/operator/workspaces${qs({ ...p })}`),
+  createWorkspace: (input: CreateOperatorWorkspaceInput) =>
+    request<CreateOperatorWorkspaceResult>('POST', '/operator/workspaces', input),
+  getWorkspace: (id: string) => request<OperatorWorkspaceDetail>('GET', `/operator/workspaces/${encodeURIComponent(id)}`),
+  setStatus: (id: string, input: SetWorkspaceStatusInput) =>
+    request<OperatorWorkspaceRow>('PATCH', `/operator/workspaces/${encodeURIComponent(id)}/status`, input),
+  updateSubscription: (id: string, input: UpdateOperatorSubscriptionInput) =>
+    request<OperatorWorkspaceRow>('PATCH', `/operator/workspaces/${encodeURIComponent(id)}/subscription`, input),
+  syncHisabix: (id: string) =>
+    request<HisabixSyncStatus>('POST', `/operator/workspaces/${encodeURIComponent(id)}/hisabix-sync`),
+  resetMemberPassword: (workspaceId: string, userId: string) =>
+    request<{ temporaryPassword: string }>(
+      'POST',
+      `/operator/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}/reset-password`,
+    ),
+  setUserStatus: (userId: string, status: 'active' | 'disabled') =>
+    request<void>('PATCH', `/operator/users/${encodeURIComponent(userId)}/status`, { status }),
+  listUpgradeRequests: (p: { status?: UpgradeRequestStatus; page?: number; limit?: number }) =>
+    request<Paged<OperatorUpgradeRequest>>('GET', `/operator/upgrade-requests${qs({ ...p })}`),
+  decideUpgradeRequest: (id: string, input: DecideUpgradeRequestInput) =>
+    request<OperatorUpgradeRequest>('POST', `/operator/upgrade-requests/${encodeURIComponent(id)}/decision`, input),
+  audit: (p: { workspaceId?: string; page?: number; limit?: number }) =>
+    request<Paged<OperatorAuditEvent>>('GET', `/operator/audit${qs({ ...p })}`),
+  listOperators: () => request<{ items: OperatorProfile[] }>('GET', '/operator/operators').then((r) => r.items),
+  createOperator: (input: CreateOperatorInput) => request<CreateOperatorResult>('POST', '/operator/operators', input),
+  updateOperator: (id: string, input: UpdateOperatorInput) =>
+    request<OperatorProfile>('PATCH', `/operator/operators/${encodeURIComponent(id)}`, input),
+};
+
+/** Badge for a workspace's licence (server computes `licenceState`; the day count is for the label). */
+export function licenceBadge(w: Pick<OperatorWorkspaceRow, 'licenceState' | 'licenceExpiresAt'>): { label: string; tone: Tone } {
+  const d = w.licenceExpiresAt ? daysLeft(w.licenceExpiresAt) : null;
+  const map: Record<LicenceState, { label: string; tone: Tone }> = {
+    no_expiry: { label: 'No expiry', tone: 'slate' },
+    active: { label: 'Active', tone: 'green' },
+    expiring: { label: d !== null ? `Expires in ${Math.max(d, 0)}d` : 'Expiring', tone: 'orange' },
+    grace: { label: d !== null ? `Grace (${Math.max(7 + d, 0)}d left)` : 'Grace', tone: 'orange' },
+    expired: { label: 'Expired · read-only', tone: 'red' },
+    inactive: { label: 'Inactive', tone: 'red' },
+  };
+  return map[w.licenceState] ?? { label: w.licenceState, tone: 'slate' };
+}
+
+/** End of the chosen day in Pakistan time, as ISO. */
+export const endOfDayPk = (yyyyMmDd: string) => new Date(`${yyyyMmDd}T23:59:59+05:00`).toISOString();
+
+/** ISO date N months from today, end of day PK. */
+export function monthsFromNow(months: number) {
+  const d = new Date();
+  d.setMonth(d.getMonth() + months);
+  return endOfDayPk(d.toISOString().slice(0, 10));
+}
