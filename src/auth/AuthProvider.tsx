@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore, t
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { hisabix, type Operator } from '@/products/hisabix/api';
-import { erp, erpSession, type ErpSession } from '@/products/erp/api';
+import { erp, ErpError, erpSession, type ErpSession } from '@/products/erp/api';
 
 /**
  * Two products, two operator sessions, one login form:
@@ -20,6 +20,10 @@ interface AuthState {
   operator: Operator | null;
   error: string | null;
   signingIn: boolean;
+  /** Set when the ERP password was right and it now wants the authenticator code. */
+  erpCodeNeeded: boolean;
+  submitErpCode: (code: string) => Promise<void>;
+  skipErpCode: () => void;
   signIn: (email: string, password: string) => Promise<void>;
   signInHisabix: (email: string, password: string) => Promise<string | null>;
   signInErp: (email: string, password: string) => Promise<string | null>;
@@ -39,6 +43,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // BOTH products have answered: otherwise the faster one (usually ERP)
   // switches the screen and the slower one's result arrives unnoticed.
   const [signingIn, setSigningIn] = useState(false);
+  // The ERP's second step. Held in memory only, for the moment between the
+  // password and the code; cleared as soon as the code is in or skipped.
+  const [erpPending, setErpPending] = useState<{ email: string; password: string } | null>(null);
   const erpS = useSyncExternalStore(erpSession.subscribe, erpSession.get);
 
   /** A signed-in Supabase user is only accepted if the server says they are an operator. Returns an error message or null. */
@@ -85,6 +92,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await erp.login(email, password);
       return null;
     } catch (e) {
+      if (e instanceof ErpError && e.details?.code?.includes('required')) {
+        setErpPending({ email, password });
+        return null;
+      }
       return msg(e);
     }
   }
@@ -101,6 +112,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signInHisabix,
     signInErp,
     signingIn,
+    erpCodeNeeded: erpPending !== null,
+    async submitErpCode(code) {
+      if (!erpPending) return;
+      setError(null);
+      try {
+        await erp.login(erpPending.email, erpPending.password, code);
+        setErpPending(null);
+      } catch (e) {
+        setError(msg(e));
+      }
+    },
+    skipErpCode() {
+      setErpPending(null);
+      setError(null);
+    },
     async signIn(email, password) {
       setError(null);
       setSigningIn(true);
@@ -112,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     async signOut() {
+      setErpPending(null);
       erp.logout();
       await supabase.auth.signOut();
       setSession(null);

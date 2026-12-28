@@ -19,6 +19,12 @@ import type {
   UpdateOperatorInput,
   UpdateOperatorSubscriptionInput,
   UpgradeRequestStatus,
+  TwoFactorSetup,
+  OperatorInvoice,
+  OperatorInvoiceList,
+  CreateOperatorInvoiceInput,
+  RecordInvoicePaymentInput,
+  InvoiceStatus,
 } from './types';
 import type { Tone } from '@/components/ui';
 import { daysLeft } from '@/lib/format';
@@ -80,7 +86,12 @@ export const erpSession = {
 // --- http ---
 
 export class ErpError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    readonly details?: Record<string, string[]>,
+  ) {
     super(message);
   }
 }
@@ -116,7 +127,11 @@ async function request<T>(method: string, path: string, body?: unknown, auth = t
       set(null);
       msg = 'ERP session ended — sign in again';
     }
-    throw new ErpError(msg, res.status, e.code);
+    // Sign-in errors keep the server's message: "enter the code" must not grow a "(code: required)" tail.
+    if (!auth && e.details?.code) {
+      msg = Array.isArray(e.message) ? e.message.join(', ') : e.message || msg;
+    }
+    throw new ErpError(msg, res.status, e.code, e.details);
   }
   return json as T;
 }
@@ -129,8 +144,13 @@ function qs(params: Record<string, string | number | undefined>) {
 }
 
 export const erp = {
-  async login(email: string, password: string): Promise<ErpSession> {
-    const r = await request<OperatorLoginResult>('POST', '/operator/auth/login', { email, password }, false);
+  async login(email: string, password: string, code?: string): Promise<ErpSession> {
+    const r = await request<OperatorLoginResult>(
+      'POST',
+      '/operator/auth/login',
+      { email, password, ...(code ? { code } : {}) },
+      false,
+    );
     set(r);
     return r;
   },
@@ -165,7 +185,53 @@ export const erp = {
   createOperator: (input: CreateOperatorInput) => request<CreateOperatorResult>('POST', '/operator/operators', input),
   updateOperator: (id: string, input: UpdateOperatorInput) =>
     request<OperatorProfile>('PATCH', `/operator/operators/${encodeURIComponent(id)}`, input),
+
+  // two-step login (own account)
+  startTwoFactor: () => request<TwoFactorSetup>('POST', '/operator/me/two-factor/setup'),
+  enableTwoFactor: (code: string) => request<OperatorProfile>('POST', '/operator/me/two-factor/enable', { code }),
+  disableTwoFactor: (code: string) => request<OperatorProfile>('POST', '/operator/me/two-factor/disable', { code }),
+
+  // billing
+  listInvoices: (p: { workspaceId?: string; status?: InvoiceStatus; overdue?: boolean; page?: number; limit?: number }) =>
+    request<OperatorInvoiceList>(
+      'GET',
+      `/operator/invoices${qs({ ...p, overdue: p.overdue ? 'true' : undefined })}`,
+    ),
+  getInvoice: (id: string) => request<OperatorInvoice>('GET', `/operator/invoices/${encodeURIComponent(id)}`),
+  createInvoice: (input: CreateOperatorInvoiceInput) => request<OperatorInvoice>('POST', '/operator/invoices', input),
+  recordPayment: (id: string, input: RecordInvoicePaymentInput) =>
+    request<OperatorInvoice>('POST', `/operator/invoices/${encodeURIComponent(id)}/payments`, input),
+  voidInvoice: (id: string, reason: string) =>
+    request<OperatorInvoice>('POST', `/operator/invoices/${encodeURIComponent(id)}/void`, { reason }),
+  sendInvoice: (id: string) => request<OperatorInvoice>('POST', `/operator/invoices/${encodeURIComponent(id)}/send`),
 };
+
+/** `PKR 2,999.00` from minor units. */
+export function money(minor: number, currency = 'PKR'): string {
+  const sign = minor < 0 ? '-' : '';
+  const abs = Math.abs(minor);
+  return `${sign}${currency} ${Math.floor(abs / 100).toLocaleString('en-US')}.${String(abs % 100).padStart(2, '0')}`;
+}
+
+/** "2,999.50" typed by an operator → 299950 minor units, or null when it is not an amount. */
+export function parseMoney(text: string): number | null {
+  const clean = text.replace(/[,\s]/g, '');
+  if (!/^-?\d+(\.\d{1,2})?$/.test(clean)) return null;
+  const negative = clean.startsWith('-');
+  const [whole, frac = ''] = clean.replace('-', '').split('.');
+  const minor = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+  return negative ? -minor : minor;
+}
+
+export const PAYMENT_METHODS: { value: import('./types').InvoicePaymentMethod; label: string }[] = [
+  { value: 'bank_transfer', label: 'Bank transfer' },
+  { value: 'jazzcash', label: 'JazzCash' },
+  { value: 'easypaisa', label: 'Easypaisa' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'cheque', label: 'Cheque' },
+  { value: 'card', label: 'Card' },
+  { value: 'other', label: 'Other' },
+];
 
 /** Badge for a workspace's licence (server computes `licenceState`; the day count is for the label). */
 export function licenceBadge(w: Pick<OperatorWorkspaceRow, 'licenceState' | 'licenceExpiresAt'>): { label: string; tone: Tone } {

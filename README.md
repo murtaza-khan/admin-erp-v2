@@ -61,7 +61,20 @@ pages, so the two accounts may have different passwords. Sign out ends both.
 - Upgrade requests: workspaces ask for a plan from the ERP app; approve (optionally set the licence
   date) or reject with a note
 - ERP audit log: every operator change, filterable per workspace
-- Operators (owner): ERP operator accounts — create (password shown once), change role, disable
+- Operators (owner): ERP operator accounts — create (password shown once), change role, disable,
+  and **Reset two-step** for an operator who lost their phone
+- **Security**: each operator turns on **two-step login** for themselves — scan the QR code with Google
+  or Microsoft Authenticator, enter a code. Signing in then asks for the 6-digit code after the password
+  (only for ERP; "Skip ERP" continues with Hisabix alone).
+- **Billing**: invoices to workspaces and the payments you record against them (bank transfer, JazzCash,
+  Easypaisa, cash, cheque…). An invoice defaults to the plan's list price, or custom lines with
+  discounts; it is mailed to the owner with your payment instructions (`BILLING_PAYMENT_INSTRUCTIONS` on
+  the ERP API). Recording a payment can also extend the licence, and mails a receipt. Outstanding and
+  overdue totals on the Billing page; each workspace page lists its invoices.
+- **Automatic emails** (from the ERP API, every minute): operators hear about each new upgrade request
+  and each licence that runs out; the owner hears about the decision, gets licence warnings 7 days and
+  1 day before expiry and on expiry, and one reminder per overdue invoice. A failed Hisabix push is
+  retried automatically (1, 2, 4 … minutes, at most hourly) — the card shows when.
 
 ERP operator roles: `owner` = everything; `support` = view everything and reset member passwords.
 ERP operators live in the ERP database (not in Hisabix). Create the first one with the ERP API's
@@ -115,6 +128,7 @@ Each product has its own folder and its own `api.ts`, so adding ERP does not tou
 
 1. **Done:** Hisabix fully managed from here.
 2. **Done:** ERP operator API (`erp-ecom/apps/api`, module `operator`) and the ERP pages here.
-3. **Next:** link a Hisabix shop to its ERP workspace (the "Create Hisabix shop" button only prefills
-   the shop name today) and push the ERP licence to the Hisabix `admin` function, so one subscription
-   controls both. Then move operator login to the ERP API only.
+3. **Done:** a Hisabix shop linked to a workspace follows the ERP plan and licence.
+4. **Done:** automatic emails, Hisabix retries, two-step login, billing.
+5. **Next:** customers see their invoices in the ERP web app; a payment gateway if one is wanted;
+   move operator login to the ERP API only.

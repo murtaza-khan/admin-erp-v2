@@ -5,10 +5,11 @@ import { PageHeader } from '@/components/Layout';
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, SecretBox, Select, Textarea } from '@/components/ui';
 import { useAsync } from '@/lib/useAsync';
 import { ago, fmtDate, fmtDateTime, toDateInput } from '@/lib/format';
-import { endOfDayPk, erp } from './api';
+import { endOfDayPk, erp, money } from './api';
 import { LicenceCell, PlanBadge, StatusBadge, useAction, useErpOperator } from './common';
 import { DecideDialog } from './UpgradeRequestsPage';
 import { HisabixLinkCard } from './HisabixLinkCard';
+import { InvoiceTable } from './BillingPage';
 import {
   LIMIT_LABELS,
   PLAN_IDS,
@@ -153,6 +154,8 @@ export function WorkspaceDetailPage() {
             </dl>
           </Card>
         </div>
+
+        <WorkspaceInvoices workspaceId={w.id} isOwner={isOwner} />
 
         <Card title={`Members · ${members.length}`} className="xl:col-span-3">
           <table className="w-full text-sm">
@@ -380,5 +383,31 @@ function SubscriptionDialog({ w, busy, error, onClose, onSave }: {
         <Button disabled={busy || (!noExpiry && !date)} onClick={save}>Save</Button>
       </div>
     </Modal>
+  );
+}
+
+/** The workspace's last invoices, with what it still owes. */
+function WorkspaceInvoices({ workspaceId, isOwner }: { workspaceId: string; isOwner: boolean }) {
+  const { data, error } = useAsync(() => erp.listInvoices({ workspaceId, limit: 5 }), [workspaceId]);
+  return (
+    <Card
+      title={data ? `Invoices · ${data.meta.total}${data.outstandingMinor > 0 ? ` · ${money(data.outstandingMinor)} due` : ''}` : 'Invoices'}
+      className="xl:col-span-3"
+      actions={
+        <>
+          {data && data.meta.total > 5 && (
+            <Link to="/erp/billing"><Button variant="ghost">All invoices</Button></Link>
+          )}
+          {isOwner && (
+            <Link to={`/erp/billing/new?workspaceId=${encodeURIComponent(workspaceId)}`}>
+              <Button variant="secondary">New invoice</Button>
+            </Link>
+          )}
+        </>
+      }
+    >
+      <ErrorBox>{error}</ErrorBox>
+      {data ? <InvoiceTable items={data.items} showWorkspace={false} /> : <Loading />}
+    </Card>
   );
 }

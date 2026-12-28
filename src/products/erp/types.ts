@@ -58,11 +58,13 @@ export interface OperatorProfile {
   status: 'active' | 'disabled';
   lastLoginAt: string | null;
   createdAt: string;
+  /** Signs in with an authenticator-app code as well as the password. */
+  twoFactorEnabled: boolean;
 }
 export interface OperatorLoginResult { accessToken: string; expiresAt: string; operator: OperatorProfile }
 export interface CreateOperatorInput { email: string; name: string; role: OperatorRole; password?: string }
 export interface CreateOperatorResult { operator: OperatorProfile; temporaryPassword?: string }
-export interface UpdateOperatorInput { role?: OperatorRole; status?: 'active' | 'disabled' }
+export interface UpdateOperatorInput { role?: OperatorRole; status?: 'active' | 'disabled'; resetTwoFactor?: true }
 
 export interface Paged<T> { items: T[]; meta: { page: number; limit: number; total: number; totalPages: number } }
 
@@ -127,6 +129,8 @@ export interface HisabixSyncStatus {
   lastError: string | null;
   linked: boolean | null;
   shopCode: string | null;
+  /** After a failed push: when the server sends it again by itself. */
+  nextRetryAt: string | null;
 }
 export interface CreateOperatorWorkspaceInput {
   workspaceName: string;
@@ -173,4 +177,65 @@ export interface OperatorAuditEvent {
   workspaceId?: string;
   workspaceName?: string;
   details: Record<string, string>;
+}
+
+// --- two-step login -----------------------------------------------------------
+export interface TwoFactorSetup { secret: string; otpauthUrl: string }
+
+// --- billing ------------------------------------------------------------------
+export type InvoicePaymentMethod = 'bank_transfer' | 'jazzcash' | 'easypaisa' | 'cash' | 'cheque' | 'card' | 'other';
+export type InvoiceStatus = 'open' | 'paid' | 'void';
+export interface InvoiceLine { description: string; amountMinor: number }
+export interface OperatorInvoicePayment {
+  id: string;
+  amountMinor: number;
+  method: InvoicePaymentMethod;
+  reference?: string;
+  note?: string;
+  receivedAt: string;
+  recordedByEmail: string;
+}
+export interface OperatorInvoice {
+  id: string;
+  number: string;
+  workspaceId: string;
+  workspaceName?: string;
+  status: InvoiceStatus;
+  currency: string;
+  lines: InvoiceLine[];
+  totalMinor: number;
+  paidMinor: number;
+  balanceMinor: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+  issuedAt: string;
+  dueAt: string;
+  paidAt: string | null;
+  voidedAt: string | null;
+  voidReason?: string;
+  note?: string;
+  payments: OperatorInvoicePayment[];
+  createdByEmail: string;
+  emailedAt: string | null;
+  overdue: boolean;
+}
+export interface OperatorInvoiceList extends Paged<OperatorInvoice> { outstandingMinor: number }
+export interface CreateOperatorInvoiceInput {
+  workspaceId: string;
+  idempotencyKey: string;
+  lines?: InvoiceLine[];
+  periodStart?: string;
+  periodEnd?: string;
+  dueAt?: string;
+  note?: string;
+  sendEmail?: boolean;
+}
+export interface RecordInvoicePaymentInput {
+  idempotencyKey: string;
+  amountMinor: number;
+  method: InvoicePaymentMethod;
+  reference?: string;
+  note?: string;
+  receivedAt?: string;
+  extendLicenceMonths?: number;
 }

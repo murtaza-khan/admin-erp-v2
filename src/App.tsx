@@ -16,11 +16,15 @@ import { WorkspaceDetailPage } from '@/products/erp/WorkspaceDetailPage';
 import { UpgradeRequestsPage } from '@/products/erp/UpgradeRequestsPage';
 import { ErpAuditPage } from '@/products/erp/ErpAuditPage';
 import { OperatorsPage } from '@/products/erp/OperatorsPage';
+import { SecurityPage } from '@/products/erp/SecurityPage';
+import { BillingPage } from '@/products/erp/BillingPage';
+import { NewInvoicePage } from '@/products/erp/NewInvoicePage';
+import { InvoiceDetailPage } from '@/products/erp/InvoiceDetailPage';
 
 export function App() {
-  const { loading, operator, hisabixOperator, signingIn } = useAuth();
+  const { loading, operator, hisabixOperator, signingIn, erpCodeNeeded } = useAuth();
   if (loading) return <Loading />;
-  if (!operator || signingIn) return <LoginPage />;
+  if (!operator || signingIn || erpCodeNeeded) return <LoginPage />;
   return (
     <Routes>
       <Route element={<Layout />}>
@@ -39,6 +43,10 @@ export function App() {
           <Route path="upgrade-requests" element={<UpgradeRequestsPage />} />
           <Route path="audit" element={<ErpAuditPage />} />
           <Route path="operators" element={<OperatorsPage />} />
+          <Route path="billing" element={<BillingPage />} />
+          <Route path="billing/new" element={<NewInvoicePage />} />
+          <Route path="billing/:id" element={<InvoiceDetailPage />} />
+          <Route path="security" element={<SecurityPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

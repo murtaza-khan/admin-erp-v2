@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Mic, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { Badge, Button, Card, ErrorBox, Loading, type Tone } from '@/components/ui';
-import { ago, fmtDate } from '@/lib/format';
+import { ago, fmtDate, fmtDateTime } from '@/lib/format';
 import { useAsync } from '@/lib/useAsync';
 import { hisabix, licenceState } from '@/products/hisabix/api';
 import { erp } from './api';
@@ -106,7 +106,10 @@ export function HisabixLinkCard({
             {sync.lastSuccessAt && <span className="text-xs text-slate-500">last sent {ago(sync.lastSuccessAt)}</span>}
           </div>
           {sync.state === 'failed' && sync.lastError && (
-            <p className="text-xs text-red-700">{sync.lastError}. The shop keeps the state from the last successful push.</p>
+            <p className="text-xs text-red-700">
+              {sync.lastError}. The shop keeps the state from the last successful push.
+              {sync.nextRetryAt && ` The server tries again by itself at ${fmtDateTime(sync.nextRetryAt)}.`}
+            </p>
           )}
           {sync.state === 'not_configured' ? (
             <p className="text-xs text-slate-500">

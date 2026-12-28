@@ -29,7 +29,7 @@ export function OperatorsPage() {
         <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto mt-2">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-slate-500 text-left">
-              <tr>{['Name', 'Email', 'Role', 'Status', 'Last login', 'Created', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr>
+              <tr>{['Name', 'Email', 'Role', 'Status', 'Two-step', 'Last login', 'Created', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {(data ?? []).map((o) => {
@@ -50,9 +50,22 @@ export function OperatorsPage() {
                       </Select>
                     </td>
                     <td className="px-4 py-3">{o.status === 'active' ? <Badge tone="green">Active</Badge> : <Badge tone="red">Disabled</Badge>}</td>
+                    <td className="px-4 py-3">
+                      {o.twoFactorEnabled ? <Badge tone="green">On</Badge> : <Badge tone="orange">Off</Badge>}
+                    </td>
                     <td className="px-4 py-3 text-slate-600">{ago(o.lastLoginAt)}</td>
                     <td className="px-4 py-3 text-slate-600">{fmtDate(o.createdAt)}</td>
                     <td className="px-4 py-3 text-right">
+                      {!self && o.twoFactorEnabled && (
+                        <Button
+                          variant="ghost"
+                          title="For an operator who lost their phone: turns two-step login off and signs them out"
+                          disabled={action.busy}
+                          onClick={() => action.run(() => erp.updateOperator(o.id, { resetTwoFactor: true }))}
+                        >
+                          Reset two-step
+                        </Button>
+                      )}
                       {!self && (
                         <Button
                           variant="ghost"
@@ -73,6 +86,7 @@ export function OperatorsPage() {
       <div className="mt-4 text-xs text-slate-500 space-y-1">
         <p><b>owner</b>: everything, including plans, suspension, new workspaces and operators.</p>
         <p><b>support</b>: can view everything and reset a member&apos;s password.</p>
+        <p><b>Two-step</b>: each operator turns it on for themselves under Security. &ldquo;Reset two-step&rdquo; is for someone who lost their phone.</p>
       </div>
       {creating && <CreateOperatorDialog onClose={() => setCreating(false)} onCreated={reload} />}
     </OwnerOnly>
