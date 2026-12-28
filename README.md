@@ -30,6 +30,14 @@ pages, so the two accounts may have different passwords. Sign out ends both.
 **ERP needs CORS:** add the panel's origin (`http://localhost:5174`, and the hosted URL later) to
 `CORS_ORIGINS` in `erp-ecom/apps/api/.env`, or the browser blocks every ERP call.
 
+## Hosting (Vercel)
+
+Vercel project from this repo, production branch `develop`, framework Vite (build `npm run build`,
+output `dist`). `vercel.json` sends every route to `index.html` so page reloads work.
+Environment variables: `VITE_HISABIX_SUPABASE_URL`, `VITE_HISABIX_SUPABASE_ANON_KEY` (public anon key,
+never the service_role key) and `VITE_ERP_API_URL`. After the first deploy, add the panel's URL to the
+ERP API's `CORS_ORIGINS`.
+
 ## What it can do (Hisabix)
 
 - Overview: shop count, expiring/expired, blocked, voice usage today / 30 days
