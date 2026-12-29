@@ -10,6 +10,8 @@ import { LicenceCell, PlanBadge, StatusBadge, useAction, useErpOperator } from '
 import { DecideDialog } from './UpgradeRequestsPage';
 import { HisabixLinkCard } from './HisabixLinkCard';
 import { InvoiceTable } from './BillingPage';
+import { DailyBars } from '@/components/DailyBars';
+import { NotesCard } from '@/components/NotesCard';
 import {
   LIMIT_LABELS,
   PLAN_IDS,
@@ -192,6 +194,9 @@ export function WorkspaceDetailPage() {
             </tbody>
           </table>
         </Card>
+
+        <ActivityCard workspaceId={w.id} />
+        <WorkspaceNotes workspaceId={w.id} />
 
         <Card title="Recent activity in the workspace" className="xl:col-span-2">
           {recentActivity.length === 0 ? (
@@ -409,5 +414,51 @@ function WorkspaceInvoices({ workspaceId, isOwner }: { workspaceId: string; isOw
       <ErrorBox>{error}</ErrorBox>
       {data ? <InvoiceTable items={data.items} showWorkspace={false} /> : <Loading />}
     </Card>
+  );
+}
+
+/** How much the customer uses the product: orders and till sales in 30 days. */
+function ActivityCard({ workspaceId }: { workspaceId: string }) {
+  const { data, error } = useAsync(() => erp.workspaceActivity(workspaceId), [workspaceId]);
+  return (
+    <Card title="Usage of the product (30 days)" className="xl:col-span-3">
+      <ErrorBox>{error}</ErrorBox>
+      {!data ? (
+        !error && <Loading />
+      ) : (
+        <div className="grid lg:grid-cols-3 gap-4 items-start">
+          <dl className="grid grid-cols-2 lg:grid-cols-1 gap-3 text-sm">
+            <div><dt className="text-slate-500">Orders</dt><dd className="text-xl font-semibold">{data.orders30Days.toLocaleString('en-PK')}</dd></div>
+            <div><dt className="text-slate-500">POS sales</dt><dd className="text-xl font-semibold">{data.posSales30Days.toLocaleString('en-PK')}</dd></div>
+            <div><dt className="text-slate-500">Last order</dt><dd className="font-medium">{data.lastOrderAt ? `${fmtDate(data.lastOrderAt)} (${ago(data.lastOrderAt)})` : 'No order yet'}</dd></div>
+          </dl>
+          <div className="lg:col-span-2">
+            <DailyBars title="Orders per day" unit="orders" days={data.trend.map((t) => ({ date: t.date, value: t.orders }))} />
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function WorkspaceNotes({ workspaceId }: { workspaceId: string }) {
+  const { operator, isOwner } = useErpOperator();
+  const notes = useAsync(() => erp.listNotes(workspaceId), [workspaceId]);
+  const tags = useAsync(() => erp.getTags(workspaceId), [workspaceId]);
+  return (
+    <>
+      <ErrorBox>{notes.error ?? tags.error}</ErrorBox>
+      <NotesCard
+        className="xl:col-span-3"
+        notes={(notes.data ?? []).map((n) => ({
+          id: n.id, text: n.text, author: n.operatorEmail, at: n.createdAt,
+          canDelete: isOwner || n.operatorId === operator?.id,
+        }))}
+        tags={tags.data ?? []}
+        onAdd={async (text) => { await erp.addNote(workspaceId, text); await notes.reload(); }}
+        onDelete={async (id) => { await erp.deleteNote(id); await notes.reload(); }}
+        onSetTags={async (t) => { await erp.setTags(workspaceId, t); await tags.reload(); }}
+      />
+    </>
   );
 }

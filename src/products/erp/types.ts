@@ -193,6 +193,13 @@ export interface OperatorDashboard {
   trend: { date: string; orders: number; posSales: number; signups: number }[];
   attention: OperatorAttentionItem[];
 }
+export interface OperatorWorkspaceActivityStats {
+  orders30Days: number;
+  posSales30Days: number;
+  lastOrderAt: string | null;
+  trend: { date: string; orders: number; posSales: number }[];
+}
+export interface OperatorNote { id: string; workspaceId: string; text: string; operatorId: string; operatorEmail: string; createdAt: string }
 export interface OperatorAuditEvent {
   id: string;
   at: string;

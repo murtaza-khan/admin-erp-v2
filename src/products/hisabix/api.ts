@@ -81,6 +81,28 @@ export interface ShopDetail {
   devices: Device[];
   voice: { total_30d: number; per_day: Record<string, number> };
   history: AuditEntry[];
+  stats: ShopStats;
+  notes: ShopNote[];
+  tags: string[];
+}
+
+export interface ShopStats {
+  bills_30_days: number;
+  sales_30_days: number;
+  voice_bills_30_days: number;
+  returns_30_days: number;
+  last_bill_at: string | null;
+  bills_all_time: number;
+  products: number;
+  customers: number;
+  khata_receivable: number;
+  khata_customers: number;
+  trend: { date: string; bills: number; sales: number }[];
+}
+export interface ShopNote { id: string; text: string; operator: string; operator_id: string | null; at: string }
+export interface ExportedBill {
+  invoice_no: string; created_at: string; status: string; customer_name: string | null;
+  subtotal: number; discount: number; total: number; previous_balance: number; voice_transcript: string | null;
 }
 
 export interface CreateShopInput {
@@ -129,6 +151,11 @@ export const hisabix = {
   me: () => call<Operator>('me'),
   listShops: () => call<{ shops: ShopRow[] }>('list_shops').then((r) => r.shops),
   getShop: (shopId: string) => call<ShopDetail>('get_shop', { shop_id: shopId }),
+  addNote: (shopId: string, text: string) => call<ShopNote>('add_note', { shop_id: shopId, text }),
+  deleteNote: (noteId: string) => call<{ ok: true }>('delete_note', { note_id: noteId }),
+  setTags: (shopId: string, tags: string[]) => call<{ tags: string[] }>('set_tags', { shop_id: shopId, tags }),
+  exportBills: (shopId: string, days: number) =>
+    call<{ rows: ExportedBill[]; truncated: boolean }>('export_bills', { shop_id: shopId, days }),
   createShop: (input: CreateShopInput) => call<CreateShopResult>('create_shop', { ...input }),
   findByErpWorkspace: (erpWorkspaceId: string) =>
     call<{ shop: LinkedShop | null }>('find_by_erp_workspace', { erp_workspace_id: erpWorkspaceId }).then((r) => r.shop),

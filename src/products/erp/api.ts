@@ -10,6 +10,8 @@ import type {
   OperatorLoginResult,
   OperatorOverview,
   OperatorDashboard,
+  OperatorWorkspaceActivityStats,
+  OperatorNote,
   OperatorProfile,
   OperatorUpgradeRequest,
   OperatorWorkspaceDetail,
@@ -159,6 +161,17 @@ export const erp = {
   me: () => request<OperatorProfile>('GET', '/operator/me'),
   overview: () => request<OperatorOverview>('GET', '/operator/overview'),
   dashboard: () => request<OperatorDashboard>('GET', '/operator/dashboard'),
+  workspaceActivity: (id: string) =>
+    request<OperatorWorkspaceActivityStats>('GET', `/operator/workspaces/${encodeURIComponent(id)}/activity`),
+  listNotes: (id: string) =>
+    request<{ items: OperatorNote[] }>('GET', `/operator/workspaces/${encodeURIComponent(id)}/notes`).then((r) => r.items),
+  addNote: (id: string, text: string) =>
+    request<OperatorNote>('POST', `/operator/workspaces/${encodeURIComponent(id)}/notes`, { text }),
+  deleteNote: (noteId: string) => request<void>('DELETE', `/operator/notes/${encodeURIComponent(noteId)}`),
+  getTags: (id: string) =>
+    request<{ tags: string[] }>('GET', `/operator/workspaces/${encodeURIComponent(id)}/tags`).then((r) => r.tags),
+  setTags: (id: string, tags: string[]) =>
+    request<{ tags: string[] }>('PATCH', `/operator/workspaces/${encodeURIComponent(id)}/tags`, { tags }),
   listWorkspaces: (p: OperatorWorkspaceListParams) =>
     request<Paged<OperatorWorkspaceRow>>('GET', `/operator/workspaces${qs({ ...p })}`),
   createWorkspace: (input: CreateOperatorWorkspaceInput) =>

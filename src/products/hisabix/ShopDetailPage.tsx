@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Ban, CalendarPlus, CheckCircle2, KeyRound, Pencil, Smartphone } from 'lucide-react';
+import { ArrowLeft, Ban, CalendarPlus, CheckCircle2, Download, KeyRound, Pencil, Smartphone } from 'lucide-react';
+import { DailyBars } from '@/components/DailyBars';
+import { NotesCard } from '@/components/NotesCard';
+import { downloadCsv } from '@/lib/csv';
 import { PageHeader } from '@/components/Layout';
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, SecretBox, Select, Textarea } from '@/components/ui';
 import { useAuth } from '@/auth/AuthProvider';
@@ -44,7 +47,7 @@ export function ShopDetailPage() {
 
   if (loading && !data) return <Loading />;
   if (error || !data) return <ErrorBox>{error ?? 'Not found'}</ErrorBox>;
-  const { shop, users, devices, voice, history } = data;
+  const { shop, users, devices, voice, history, stats, notes, tags } = data;
   const st = licenceState(shop);
   const d = daysLeft(shop.licence_expires_at);
   const activeDevices = devices.filter((x) => x.is_active).length;
@@ -58,8 +61,17 @@ export function ShopDetailPage() {
         title={shop.name}
         subtitle={`${shop.code} · ${BUSINESS_TYPES[shop.business_type] ?? shop.business_type}${shop.phone ? ` · ${shop.phone}` : ''}`}
         actions={
-          isOwner &&
-          (shop.status === 'blocked' ? (
+          isOwner && (<>
+          <Button variant="secondary" disabled={busy} onClick={() => act(async () => {
+            const { rows, truncated } = await hisabix.exportBills(shop.id, 90);
+            downloadCsv(`${shop.code}-bills-90-days.csv`,
+              ['Bill no', 'Date', 'Status', 'Customer', 'Subtotal', 'Discount', 'Total', 'Previous balance', 'Voice'],
+              rows.map((r) => [r.invoice_no, r.created_at, r.status, r.customer_name ?? '', r.subtotal, r.discount, r.total, r.previous_balance, r.voice_transcript ?? '']));
+            if (truncated) throw new Error('Only the first 20,000 bills were exported.');
+          }, false)}>
+            <Download size={16} /> Bills CSV (90 days)
+          </Button>
+          {shop.status === 'blocked' ? (
             <Button disabled={busy} onClick={() => act(() => hisabix.setStatus(shop.id, 'active'))}>
               <CheckCircle2 size={16} /> Unblock
             </Button>
@@ -67,7 +79,8 @@ export function ShopDetailPage() {
             <Button variant="danger" onClick={() => setDialog({ kind: 'block' })}>
               <Ban size={16} /> Block shop
             </Button>
-          ))
+          )}
+          </>)
         }
       />
       <div className="mb-4"><ErrorBox>{actionError}</ErrorBox></div>
@@ -141,6 +154,31 @@ export function ShopDetailPage() {
             <dt className="text-slate-500">Created</dt><dd>{fmtDate(shop.created_at)}</dd>
           </dl>
         </Card>
+
+        <Card title="Usage of the app (30 days)" className="xl:col-span-3">
+          <div className="grid lg:grid-cols-3 gap-4 items-start">
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              <div><dt className="text-slate-500">Bills</dt><dd className="text-xl font-semibold">{stats.bills_30_days.toLocaleString('en-PK')}</dd></div>
+              <div><dt className="text-slate-500">Sales</dt><dd className="text-xl font-semibold">Rs {Math.round(stats.sales_30_days).toLocaleString('en-PK')}</dd></div>
+              <div><dt className="text-slate-500">By voice</dt><dd className="font-medium">{stats.voice_bills_30_days}</dd></div>
+              <div><dt className="text-slate-500">Returns</dt><dd className="font-medium">{stats.returns_30_days}</dd></div>
+              <div><dt className="text-slate-500">Khata (owed to shop)</dt><dd className="font-medium">Rs {Math.round(stats.khata_receivable).toLocaleString('en-PK')} · {stats.khata_customers} customers</dd></div>
+              <div><dt className="text-slate-500">Items / customers</dt><dd className="font-medium">{stats.products} / {stats.customers}</dd></div>
+              <div className="col-span-2"><dt className="text-slate-500">Last bill on the server</dt><dd className="font-medium">{stats.last_bill_at ? `${fmtDate(stats.last_bill_at)} (${ago(stats.last_bill_at)})` : 'None yet'} · {stats.bills_all_time} bills in all</dd></div>
+            </dl>
+            <DailyBars title="Bills per day" unit="bills" days={stats.trend.map((t) => ({ date: t.date, value: t.bills }))} />
+            <DailyBars title="Sales per day (Rs)" unit="rupees" days={stats.trend.map((t) => ({ date: t.date, value: Math.round(t.sales) }))} />
+          </div>
+        </Card>
+
+        <NotesCard
+          className="xl:col-span-3"
+          notes={notes.map((n) => ({ id: n.id, text: n.text, author: n.operator, at: n.at, canDelete: isOwner || n.operator === operator?.name }))}
+          tags={tags}
+          onAdd={async (text) => { await hisabix.addNote(shop.id, text); await reload(); }}
+          onDelete={async (noteId) => { await hisabix.deleteNote(noteId); await reload(); }}
+          onSetTags={async (t) => { await hisabix.setTags(shop.id, t); await reload(); }}
+        />
 
         <Card title={`Voice usage · ${voice.total_30d} in 30 days`}>
           <VoiceChart perDay={voice.per_day} />
