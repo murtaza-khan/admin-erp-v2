@@ -9,6 +9,7 @@ import type {
   OperatorAuditEvent,
   OperatorLoginResult,
   OperatorOverview,
+  OperatorDashboard,
   OperatorProfile,
   OperatorUpgradeRequest,
   OperatorWorkspaceDetail,
@@ -157,6 +158,7 @@ export const erp = {
   logout: () => set(null),
   me: () => request<OperatorProfile>('GET', '/operator/me'),
   overview: () => request<OperatorOverview>('GET', '/operator/overview'),
+  dashboard: () => request<OperatorDashboard>('GET', '/operator/dashboard'),
   listWorkspaces: (p: OperatorWorkspaceListParams) =>
     request<Paged<OperatorWorkspaceRow>>('GET', `/operator/workspaces${qs({ ...p })}`),
   createWorkspace: (input: CreateOperatorWorkspaceInput) =>

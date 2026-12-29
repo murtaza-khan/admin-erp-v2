@@ -168,6 +168,31 @@ export interface OperatorOverview {
   pendingUpgradeRequests: number;
   hisabixWorkspaces: number;
 }
+export interface PeriodCounts { today: number; last7Days: number; last30Days: number }
+export type AttentionKind =
+  | 'licence_expiring' | 'licence_grace' | 'licence_expired' | 'invoice_overdue'
+  | 'hisabix_sync_failed' | 'upgrade_request' | 'inactive_workspace';
+export interface OperatorAttentionItem {
+  kind: AttentionKind;
+  workspaceId?: string;
+  workspaceName?: string;
+  message: string;
+  at?: string;
+}
+export interface OperatorDashboard {
+  asOf: string;
+  overview: OperatorOverview;
+  signups: PeriodCounts;
+  orders: PeriodCounts;
+  posSales: PeriodCounts;
+  activeWorkspaces: { last7Days: number; last30Days: number };
+  activeUsers7Days: number;
+  planValue: { monthlyMinor: number; currency: string; pricedWorkspaces: number; unpricedWorkspaces: number };
+  invoices: { openCount: number; outstandingMinor: number; overdueCount: number; overdueMinor: number; receivedThisMonthMinor: number };
+  hisabixSyncFailures: number;
+  trend: { date: string; orders: number; posSales: number; signups: number }[];
+  attention: OperatorAttentionItem[];
+}
 export interface OperatorAuditEvent {
   id: string;
   at: string;

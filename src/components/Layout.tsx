@@ -6,7 +6,7 @@ import { cx } from './ui';
 type Product = 'hisabix' | 'erp';
 interface NavItem { to: string; label: string; icon: typeof Boxes; end?: boolean; owner?: boolean }
 const nav: { section: string | null; product?: Product; items: NavItem[] }[] = [
-  { section: null, items: [{ to: '/', label: 'Overview', icon: LayoutDashboard, end: true }] },
+  { section: null, items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true }] },
   {
     section: 'Hisabix',
     product: 'hisabix',

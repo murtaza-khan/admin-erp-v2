@@ -111,7 +111,21 @@ async function call<T>(action: string, params: Record<string, unknown> = {}): Pr
   return data as T;
 }
 
+export interface HisabixDashboard {
+  as_of: string;
+  shops: { total: number; active: number; blocked: number; expired: number; expiring_7d: number; new_30d: number; with_erp: number };
+  bills: { today: number; last_7_days: number; last_30_days: number; sales_today: number; sales_30_days: number };
+  voice: { today: number; last_7_days: number; last_30_days: number };
+  devices: { active: number; seen_24h: number };
+  active_shops_7d: number;
+  trend: { date: string; bills: number; voice: number }[];
+  expiring: { id: string; code: string; name: string; licence_expires_at: string }[];
+  blocked_shops: { id: string; code: string; name: string; blocked_reason: string | null }[];
+  quiet: { id: string; code: string; name: string; last_bill_at: string | null }[];
+}
+
 export const hisabix = {
+  dashboard: () => call<HisabixDashboard>('dashboard'),
   me: () => call<Operator>('me'),
   listShops: () => call<{ shops: ShopRow[] }>('list_shops').then((r) => r.shops),
   getShop: (shopId: string) => call<ShopDetail>('get_shop', { shop_id: shopId }),
