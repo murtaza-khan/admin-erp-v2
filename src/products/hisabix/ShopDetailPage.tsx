@@ -184,6 +184,8 @@ export function ShopDetailPage() {
           <VoiceChart perDay={voice.per_day} />
         </Card>
 
+        <ShopSettingsCard shop={shop} isOwner={isOwner} onSaved={reload} />
+
         <Card title="Users" className="xl:col-span-3">
           <table className="w-full text-sm">
             <thead className="text-left text-slate-500">
@@ -220,7 +222,7 @@ export function ShopDetailPage() {
           </p>
           <table className="w-full text-sm">
             <thead className="text-left text-slate-500">
-              <tr><th className="pb-2 font-medium">Code</th><th className="pb-2 font-medium">Device</th><th className="pb-2 font-medium">Activated</th><th className="pb-2 font-medium">Last seen</th><th className="pb-2 font-medium">Status</th><th /></tr>
+              <tr><th className="pb-2 font-medium">Code</th><th className="pb-2 font-medium">Device</th><th className="pb-2 font-medium">Activated</th><th className="pb-2 font-medium">Last seen</th><th className="pb-2 font-medium">App</th><th className="pb-2 font-medium">Status</th><th /></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {devices.map((x) => (
@@ -229,6 +231,9 @@ export function ShopDetailPage() {
                   <td className="py-2 flex items-center gap-2"><Smartphone size={15} className="text-slate-400" /> {x.device_name ?? '—'}</td>
                   <td className="py-2 text-slate-600">{fmtDate(x.activated_at)}</td>
                   <td className="py-2 text-slate-600">{ago(x.last_seen_at)}</td>
+                  <td className="py-2 text-slate-600">
+                    {x.app_build ? <>v{x.app_version} <span className="text-slate-400">({x.app_build})</span>{shop.min_app_build && x.app_build < shop.min_app_build && <> <Badge tone="orange">Update</Badge></>}</> : <span className="text-slate-400">older than v16</span>}
+                  </td>
                   <td className="py-2">{x.is_active ? <Badge tone="green">Active</Badge> : <Badge tone="slate">Removed</Badge>}</td>
                   <td className="py-2 text-right">
                     <Button
@@ -392,5 +397,78 @@ function EditDialog({ shop, busy, onClose, onSave }: {
         </Button>
       </div>
     </Modal>
+  );
+}
+
+/** Settings sent to every phone of the shop at its next licence check (app open, or every few hours online). */
+function ShopSettingsCard({ shop, isOwner, onSaved }: { shop: Shop; isOwner: boolean; onSaved: () => Promise<void> | void }) {
+  const a = shop.admin_settings ?? {};
+  const [rate, setRate] = useState<'phone' | 'yes' | 'no'>(a.rate_autofill === undefined ? 'phone' : a.rate_autofill ? 'yes' : 'no');
+  const [units, setUnits] = useState(a.custom_units ?? '');
+  const [salesman, setSalesman] = useState(shop.salesman_can_edit_rate);
+  const [limit, setLimit] = useState(shop.voice_daily_limit == null ? '' : String(shop.voice_daily_limit));
+  const [model, setModel] = useState(shop.voice_model ?? 'standard');
+  const [minBuild, setMinBuild] = useState(shop.min_app_build == null ? '' : String(shop.min_app_build));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  async function save() {
+    setBusy(true); setError(null); setSaved(false);
+    try {
+      await hisabix.updateSettings(shop.id, {
+        rate_autofill: rate === 'phone' ? null : rate === 'yes',
+        custom_units: units.trim() || null,
+        salesman_can_edit_rate: salesman,
+        voice_daily_limit: limit.trim() === '' ? null : Number(limit),
+        voice_model: model,
+        min_app_build: minBuild.trim() === '' ? null : Number(minBuild),
+      });
+      setSaved(true);
+      await onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const ro = !isOwner || busy;
+  return (
+    <Card title="Shop settings (sent to every phone)" className="xl:col-span-3"
+          actions={isOwner && <Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>}>
+      <ErrorBox>{error}</ErrorBox>
+      {saved && <p className="text-sm text-green-700 mb-3">Saved. Phones pick it up at their next licence check (when the app opens online).</p>}
+      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <Field label="Saved rate bharein" hint="Fill the item's saved rate when picked on a bill">
+          <Select value={rate} disabled={ro} onChange={(e) => setRate(e.target.value as typeof rate)}>
+            <option value="phone">Each phone decides</option>
+            <option value="yes">Yes, on every phone</option>
+            <option value="no">No, on every phone</option>
+          </Select>
+        </Field>
+        <Field label="Salesman can change rates">
+          <Select value={salesman ? 'yes' : 'no'} disabled={ro} onChange={(e) => setSalesman(e.target.value === 'yes')}>
+            <option value="yes">Yes</option>
+            <option value="no">No, saved rate only</option>
+          </Select>
+        </Field>
+        <Field label="Extra units for the whole shop" hint="Comma separated, e.g. gaddi, card, peti">
+          <Input value={units} disabled={ro} maxLength={300} onChange={(e) => setUnits(e.target.value)} placeholder="gaddi, card" />
+        </Field>
+        <Field label="Voice bills per day" hint="Empty = no limit. After the limit, bills are made by hand.">
+          <Input type="number" min={0} max={10000} value={limit} disabled={ro} onChange={(e) => setLimit(e.target.value)} placeholder="No limit" />
+        </Field>
+        <Field label="Voice speech model" hint="Better: clearer on Urdu-Punjabi mix, about 3x the speech cost">
+          <Select value={model} disabled={ro} onChange={(e) => setModel(e.target.value as 'standard' | 'better')}>
+            <option value="standard">Standard (cheaper)</option>
+            <option value="better">Better (costlier)</option>
+          </Select>
+        </Field>
+        <Field label="Minimum app build" hint="Phones below it must update before new bills. v16 = build 7. Empty = none.">
+          <Input type="number" min={1} value={minBuild} disabled={ro} onChange={(e) => setMinBuild(e.target.value)} placeholder="None" />
+        </Field>
+      </div>
+    </Card>
   );
 }

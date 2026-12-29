@@ -63,13 +63,21 @@ export interface Shop extends ErpLicenceFields {
   id: string; code: string; name: string; phone: string | null; address: string | null;
   business_type: BusinessType; business_note: string | null; status: 'active' | 'blocked'; blocked_reason: string | null;
   licence_expires_at: string; max_devices: number; salesman_can_edit_rate: boolean; created_at: string;
+  admin_settings?: { rate_autofill?: boolean; custom_units?: string };
+  voice_daily_limit?: number | null; voice_model?: 'standard' | 'better'; min_app_build?: number | null;
 }
+export interface ShopSettingsInput {
+  rate_autofill?: boolean | null; custom_units?: string | null; salesman_can_edit_rate?: boolean;
+  voice_daily_limit?: number | null; voice_model?: 'standard' | 'better'; min_app_build?: number | null;
+}
+export interface PlatformSettings { min_app_build: number | null; notice: string | null; notice_until: string | null; updated_at: string }
 export interface ShopUser {
   id: string; full_name: string; role: 'owner' | 'salesman'; is_active: boolean; created_at: string;
   email: string | null; last_sign_in_at: string | null;
 }
 export interface Device {
   id: string; code: string; device_name: string | null; is_active: boolean; activated_at: string; last_seen_at: string; user_id: string | null;
+  app_version?: string | null; app_build?: number | null;
 }
 export interface AuditEntry {
   id: number; at: string; operator: string | null; action: string; shop_id: string | null;
@@ -151,6 +159,10 @@ export const hisabix = {
   me: () => call<Operator>('me'),
   listShops: () => call<{ shops: ShopRow[] }>('list_shops').then((r) => r.shops),
   getShop: (shopId: string) => call<ShopDetail>('get_shop', { shop_id: shopId }),
+  updateSettings: (shopId: string, input: ShopSettingsInput) => call<{ ok: true }>('update_shop_settings', { shop_id: shopId, ...input }),
+  getPlatform: () => call<PlatformSettings>('get_platform'),
+  setPlatform: (input: { min_app_build?: number | null; notice?: string | null; notice_until?: string | null }) =>
+    call<PlatformSettings>('set_platform', { ...input }),
   addNote: (shopId: string, text: string) => call<ShopNote>('add_note', { shop_id: shopId, text }),
   deleteNote: (noteId: string) => call<{ ok: true }>('delete_note', { note_id: noteId }),
   setTags: (shopId: string, tags: string[]) => call<{ tags: string[] }>('set_tags', { shop_id: shopId, tags }),

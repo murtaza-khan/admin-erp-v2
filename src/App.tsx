@@ -9,6 +9,7 @@ import { AuditPage } from '@/pages/AuditPage';
 import { ShopsPage } from '@/products/hisabix/ShopsPage';
 import { NewShopPage } from '@/products/hisabix/NewShopPage';
 import { ShopDetailPage } from '@/products/hisabix/ShopDetailPage';
+import { AppSettingsPage } from '@/products/hisabix/AppSettingsPage';
 import { ErpOverviewPage } from '@/products/erp/ErpOverviewPage';
 import { WorkspacesPage } from '@/products/erp/WorkspacesPage';
 import { NewWorkspacePage } from '@/products/erp/NewWorkspacePage';
@@ -33,6 +34,7 @@ export function App() {
           <Route path="hisabix/shops" element={<ShopsPage />} />
           {hisabixOperator?.role === 'owner' && <Route path="hisabix/shops/new" element={<NewShopPage />} />}
           <Route path="hisabix/shops/:id" element={<ShopDetailPage />} />
+          <Route path="hisabix/app-settings" element={<AppSettingsPage />} />
           <Route path="audit" element={<AuditPage />} />
         </Route>
         <Route path="erp" element={<RequireErp />}>
