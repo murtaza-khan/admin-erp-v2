@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { ArrowUpCircle, Boxes, Gauge, History, KeyRound, LayoutDashboard, LogOut, Megaphone, Mic, PlusCircle, Receipt, ShieldCheck, UserCog } from 'lucide-react';
+import { ArrowUpCircle, Boxes, Gauge, History, KeyRound, LayoutDashboard, LogOut, Megaphone, Mic, PlusCircle, Receipt, ShieldCheck, UserCog, UserPlus } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { cx } from './ui';
 
@@ -23,6 +23,7 @@ const nav: { section: string | null; product?: Product; items: NavItem[] }[] = [
     items: [
       { to: '/erp', label: 'Overview', icon: Gauge, end: true },
       { to: '/erp/workspaces', label: 'Workspaces', icon: Boxes },
+      { to: '/erp/signups', label: 'Signups & trials', icon: UserPlus },
       { to: '/erp/upgrade-requests', label: 'Upgrade requests', icon: ArrowUpCircle },
       { to: '/erp/billing', label: 'Billing', icon: Receipt },
       { to: '/erp/audit', label: 'Audit log', icon: History },

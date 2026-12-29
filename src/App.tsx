@@ -18,6 +18,7 @@ import { UpgradeRequestsPage } from '@/products/erp/UpgradeRequestsPage';
 import { ErpAuditPage } from '@/products/erp/ErpAuditPage';
 import { OperatorsPage } from '@/products/erp/OperatorsPage';
 import { SecurityPage } from '@/products/erp/SecurityPage';
+import { SignupsPage } from '@/products/erp/SignupsPage';
 import { BillingPage } from '@/products/erp/BillingPage';
 import { NewInvoicePage } from '@/products/erp/NewInvoicePage';
 import { InvoiceDetailPage } from '@/products/erp/InvoiceDetailPage';
@@ -49,6 +50,7 @@ export function App() {
           <Route path="billing/new" element={<NewInvoicePage />} />
           <Route path="billing/:id" element={<InvoiceDetailPage />} />
           <Route path="security" element={<SecurityPage />} />
+          <Route path="signups" element={<SignupsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

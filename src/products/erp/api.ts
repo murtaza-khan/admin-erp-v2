@@ -28,6 +28,7 @@ import type {
   CreateOperatorInvoiceInput,
   RecordInvoicePaymentInput,
   InvoiceStatus,
+  SignupPolicy,
 } from './types';
 import type { Tone } from '@/components/ui';
 import { daysLeft } from '@/lib/format';
@@ -172,6 +173,8 @@ export const erp = {
     request<{ tags: string[] }>('GET', `/operator/workspaces/${encodeURIComponent(id)}/tags`).then((r) => r.tags),
   setTags: (id: string, tags: string[]) =>
     request<{ tags: string[] }>('PATCH', `/operator/workspaces/${encodeURIComponent(id)}/tags`, { tags }),
+  signupPolicy: () => request<SignupPolicy>('GET', '/operator/signup-policy'),
+  setSignupPolicy: (p: SignupPolicy) => request<SignupPolicy>('PUT', '/operator/signup-policy', p),
   listWorkspaces: (p: OperatorWorkspaceListParams) =>
     request<Paged<OperatorWorkspaceRow>>('GET', `/operator/workspaces${qs({ ...p })}`),
   createWorkspace: (input: CreateOperatorWorkspaceInput) =>

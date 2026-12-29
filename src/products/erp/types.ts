@@ -271,3 +271,5 @@ export interface RecordInvoicePaymentInput {
   receivedAt?: string;
   extendLicenceMonths?: number;
 }
+
+export interface SignupPolicy { mode: 'open' | 'closed'; trialDays: number | null }
