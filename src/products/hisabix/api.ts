@@ -72,7 +72,7 @@ export interface ShopSettingsInput {
 }
 export interface PlatformSettings { min_app_build: number | null; notice: string | null; notice_until: string | null; updated_at: string }
 export interface ShopUser {
-  id: string; full_name: string; role: 'owner' | 'salesman'; is_active: boolean; created_at: string;
+  id: string; full_name: string; username: string | null; role: 'owner' | 'salesman'; is_active: boolean; created_at: string;
   email: string | null; last_sign_in_at: string | null;
 }
 export interface Device {
@@ -115,7 +115,8 @@ export interface ExportedBill {
 
 export interface CreateShopInput {
   name: string; phone?: string; address?: string; business_type: BusinessType; business_note?: string;
-  owner_name: string; owner_email: string; owner_password?: string;
+  /** The shop logs in with this (unique across all shops). */
+  owner_username: string; owner_name: string; owner_email?: string; owner_password?: string;
   code?: string; code_prefix?: string; months: number; max_devices: number; salesman_can_edit_rate: boolean;
   /** Links the new shop to the ERP workspace whose plan includes Hisabix. */
   erp_workspace_id?: string;
@@ -124,7 +125,7 @@ export interface LinkedShop extends ErpLicenceFields {
   id: string; code: string; name: string; status: 'active' | 'blocked';
   licence_expires_at: string; max_devices: number; erp_workspace_id: string;
 }
-export interface CreateShopResult { shop_id: string; code: string; owner_email: string; owner_password: string; expires_at: string }
+export interface CreateShopResult { shop_id: string; code: string; owner_email: string; owner_username: string | null; owner_password: string; expires_at: string }
 
 async function call<T>(action: string, params: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.functions.invoke('admin', { body: { action, ...params } });
@@ -183,6 +184,8 @@ export const hisabix = {
     call<{ ok: true }>('set_status', { shop_id: shopId, status, reason }),
   setDevice: (deviceId: string, isActive: boolean) => call<{ ok: true }>('set_device', { device_id: deviceId, is_active: isActive }),
   resetPassword: (userId: string) => call<{ password: string }>('reset_password', { user_id: userId }),
+  setUsername: (userId: string, username: string) =>
+    call<{ ok: true; username: string | null }>('set_username', { user_id: userId, username: username.trim().toLowerCase() || null }),
   setUserActive: (userId: string, isActive: boolean) => call<{ ok: true }>('set_user_active', { user_id: userId, is_active: isActive }),
   audit: (shopId?: string) => call<{ entries: AuditEntry[] }>('list_audit', shopId ? { shop_id: shopId } : {}).then((r) => r.entries),
 };

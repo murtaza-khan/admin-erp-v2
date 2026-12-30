@@ -17,6 +17,7 @@ type Dialog =
   | { kind: 'licence' }
   | { kind: 'edit' }
   | { kind: 'password'; userId: string; name: string; password?: string }
+  | { kind: 'username'; userId: string; name: string; username: string }
   | null;
 
 export function ShopDetailPage() {
@@ -189,18 +190,24 @@ export function ShopDetailPage() {
         <Card title="Users" className="xl:col-span-3">
           <table className="w-full text-sm">
             <thead className="text-left text-slate-500">
-              <tr><th className="pb-2 font-medium">Name</th><th className="pb-2 font-medium">Login</th><th className="pb-2 font-medium">Role</th><th className="pb-2 font-medium">Last login</th><th /></tr>
+              <tr><th className="pb-2 font-medium">Name</th><th className="pb-2 font-medium">Username</th><th className="pb-2 font-medium">Email</th><th className="pb-2 font-medium">Role</th><th className="pb-2 font-medium">Last login</th><th /></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {users.map((u) => (
                 <tr key={u.id}>
                   <td className="py-2">{u.full_name} {!u.is_active && <Badge tone="red">Disabled</Badge>}</td>
+                  <td className="py-2 font-mono">
+                    {u.username ?? <span className="text-amber-700 font-sans">Abhi nahi (email se login)</span>}
+                  </td>
                   <td className="py-2 text-slate-600">{u.email}</td>
                   <td className="py-2 capitalize">{u.role}</td>
                   <td className="py-2 text-slate-600">{ago(u.last_sign_in_at)}</td>
                   <td className="py-2 text-right space-x-2 whitespace-nowrap">
                     {isOwner && (
                       <>
+                        <Button variant="ghost" onClick={() => setDialog({ kind: 'username', userId: u.id, name: u.full_name, username: u.username ?? '' })}>
+                          <Pencil size={15} /> Username
+                        </Button>
                         <Button variant="ghost" onClick={() => setDialog({ kind: 'password', userId: u.id, name: u.full_name })}>
                           <KeyRound size={15} /> Reset password
                         </Button>
@@ -262,6 +269,30 @@ export function ShopDetailPage() {
         <LicenceDialog shop={shop} busy={busy} onClose={() => setDialog(null)} onSave={(p) => act(() => hisabix.setLicence(shop.id, p))} />
       )}
       {dialog?.kind === 'edit' && <EditDialog shop={shop} busy={busy} onClose={() => setDialog(null)} onSave={(p) => act(() => hisabix.updateShop(shop.id, p))} />}
+      {dialog?.kind === 'username' && (
+        <Modal title={`Username · ${dialog.name}`} onClose={() => setDialog(null)}>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              act(() => hisabix.setUsername(dialog.userId, dialog.username));
+            }}
+          >
+            <Field label="Username" hint="App mein isi se login hoga. 3-30 chhote harf, number, . _ - (sab shops mein alag). Khali = sirf email se login.">
+              <Input
+                autoFocus
+                pattern="[a-z0-9][a-z0-9._\-]{2,29}"
+                autoCapitalize="none"
+                autoComplete="off"
+                value={dialog.username}
+                onChange={(e) => setDialog({ ...dialog, username: e.target.value.toLowerCase().replace(/\s/g, '') })}
+              />
+            </Field>
+            <ErrorBox>{actionError}</ErrorBox>
+            <Button type="submit" disabled={busy}>Save</Button>
+          </form>
+        </Modal>
+      )}
       {dialog?.kind === 'password' && (
         <Modal title={`Reset password · ${dialog.name}`} onClose={() => setDialog(null)}>
           {dialog.password ? (

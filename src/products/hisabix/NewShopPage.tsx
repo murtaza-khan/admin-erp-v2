@@ -13,7 +13,7 @@ export function NewShopPage() {
   const erpWorkspaceId = params.get('erpWorkspaceId');
   const [f, setF] = useState({
     name: params.get('name') ?? '', phone: '', address: '', business_type: 'general' as BusinessType, business_note: '',
-    owner_name: '', owner_email: '', owner_password: '', code: '', code_prefix: 'SHL',
+    owner_username: '', owner_name: '', owner_email: '', owner_password: '', code: '', code_prefix: 'SHL',
     months: 1, max_devices: 2, salesman_can_edit_rate: true,
   });
   const [busy, setBusy] = useState(false);
@@ -33,6 +33,8 @@ export function NewShopPage() {
           ...f,
           code: f.code.trim() || undefined,
           owner_password: f.owner_password || undefined,
+          owner_username: f.owner_username.trim().toLowerCase(),
+          owner_email: f.owner_email.trim() || undefined,
           phone: f.phone || undefined,
           address: f.address || undefined,
           business_note: f.business_note || undefined,
@@ -76,7 +78,7 @@ export function NewShopPage() {
           <div className="space-y-4">
             <dl className="grid grid-cols-[140px_1fr] gap-y-2 text-sm">
               <dt className="text-slate-500">Shop code</dt><dd className="font-mono font-semibold">{done.code}</dd>
-              <dt className="text-slate-500">Owner login</dt><dd>{done.owner_email}</dd>
+              <dt className="text-slate-500">Username</dt><dd className="font-mono font-semibold">{done.owner_username ?? done.owner_email}</dd>
               <dt className="text-slate-500">Licence until</dt><dd>{fmtDate(done.expires_at)}</dd>
             </dl>
             <SecretBox label="Owner password" value={done.owner_password} />
@@ -130,7 +132,13 @@ export function NewShopPage() {
           <Card title="Owner login">
             <div className="space-y-4">
               <Field label="Owner name *"><Input required value={f.owner_name} onChange={(e) => set('owner_name', e.target.value)} /></Field>
-              <Field label="Login email *"><Input required type="email" value={f.owner_email} onChange={(e) => set('owner_email', e.target.value)} /></Field>
+              <Field label="Username *" hint="App mein login isi se hoga. 3-30 chhote harf, number, . _ - (sab shops mein alag)">
+                <Input required pattern="[a-z0-9][a-z0-9._\-]{2,29}" autoCapitalize="none" autoComplete="off" value={f.owner_username}
+                  onChange={(e) => set('owner_username', e.target.value.toLowerCase().replace(/\s/g, ''))} />
+              </Field>
+              <Field label="Email (optional)" hint="Zaroori nahi: login username se hota hai">
+                <Input type="email" value={f.owner_email} onChange={(e) => set('owner_email', e.target.value)} />
+              </Field>
               <Field label="Password" hint="Empty = a strong password is generated and shown once">
                 <Input type="text" minLength={8} value={f.owner_password} onChange={(e) => set('owner_password', e.target.value)} autoComplete="off" />
               </Field>
