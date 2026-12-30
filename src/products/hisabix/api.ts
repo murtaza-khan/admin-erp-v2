@@ -186,6 +186,7 @@ export const hisabix = {
   resetPassword: (userId: string) => call<{ password: string }>('reset_password', { user_id: userId }),
   setUsername: (userId: string, username: string) =>
     call<{ ok: true; username: string | null }>('set_username', { user_id: userId, username: username.trim().toLowerCase() || null }),
+  setEmail: (userId: string, email: string) => call<{ ok: true; email: string }>('set_email', { user_id: userId, email: email.trim() }),
   setUserActive: (userId: string, isActive: boolean) => call<{ ok: true }>('set_user_active', { user_id: userId, is_active: isActive }),
   audit: (shopId?: string) => call<{ entries: AuditEntry[] }>('list_audit', shopId ? { shop_id: shopId } : {}).then((r) => r.entries),
 };

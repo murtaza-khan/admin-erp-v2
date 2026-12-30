@@ -17,7 +17,7 @@ type Dialog =
   | { kind: 'licence' }
   | { kind: 'edit' }
   | { kind: 'password'; userId: string; name: string; password?: string }
-  | { kind: 'username'; userId: string; name: string; username: string }
+  | { kind: 'username'; userId: string; name: string; username: string; email: string; oldUsername: string; oldEmail: string }
   | null;
 
 export function ShopDetailPage() {
@@ -205,8 +205,11 @@ export function ShopDetailPage() {
                   <td className="py-2 text-right space-x-2 whitespace-nowrap">
                     {isOwner && (
                       <>
-                        <Button variant="ghost" onClick={() => setDialog({ kind: 'username', userId: u.id, name: u.full_name, username: u.username ?? '' })}>
-                          <Pencil size={15} /> Username
+                        <Button variant="ghost" onClick={() => setDialog({
+                          kind: 'username', userId: u.id, name: u.full_name,
+                          username: u.username ?? '', email: u.email ?? '', oldUsername: u.username ?? '', oldEmail: u.email ?? '',
+                        })}>
+                          <Pencil size={15} /> Login edit
                         </Button>
                         <Button variant="ghost" onClick={() => setDialog({ kind: 'password', userId: u.id, name: u.full_name })}>
                           <KeyRound size={15} /> Reset password
@@ -270,12 +273,17 @@ export function ShopDetailPage() {
       )}
       {dialog?.kind === 'edit' && <EditDialog shop={shop} busy={busy} onClose={() => setDialog(null)} onSave={(p) => act(() => hisabix.updateShop(shop.id, p))} />}
       {dialog?.kind === 'username' && (
-        <Modal title={`Username · ${dialog.name}`} onClose={() => setDialog(null)}>
+        <Modal title={`Login edit · ${dialog.name}`} onClose={() => setDialog(null)}>
           <form
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              act(() => hisabix.setUsername(dialog.userId, dialog.username));
+              act(async () => {
+                if (dialog.username !== dialog.oldUsername) await hisabix.setUsername(dialog.userId, dialog.username);
+                if (dialog.email.trim() && dialog.email.trim().toLowerCase() !== dialog.oldEmail.toLowerCase()) {
+                  await hisabix.setEmail(dialog.userId, dialog.email);
+                }
+              });
             }}
           >
             <Field label="Username" hint="App mein isi se login hoga. 3-30 chhote harf, number, . _ - (sab shops mein alag). Khali = sirf email se login.">
@@ -287,6 +295,9 @@ export function ShopDetailPage() {
                 value={dialog.username}
                 onChange={(e) => setDialog({ ...dialog, username: e.target.value.toLowerCase().replace(/\s/g, '') })}
               />
+            </Field>
+            <Field label="Email" hint="Account ki email. Login username se hota hai; email se bhi ho sakta hai.">
+              <Input type="email" required value={dialog.email} onChange={(e) => setDialog({ ...dialog, email: e.target.value })} />
             </Field>
             <ErrorBox>{actionError}</ErrorBox>
             <Button type="submit" disabled={busy}>Save</Button>
