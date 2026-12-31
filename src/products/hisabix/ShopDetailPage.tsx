@@ -447,6 +447,7 @@ function ShopSettingsCard({ shop, isOwner, onSaved }: { shop: Shop; isOwner: boo
   const a = shop.admin_settings ?? {};
   const [rate, setRate] = useState<'phone' | 'yes' | 'no'>(a.rate_autofill === undefined ? 'phone' : a.rate_autofill ? 'yes' : 'no');
   const [units, setUnits] = useState(a.custom_units ?? '');
+  const [printers, setPrinters] = useState<'phone' | 'thermal' | 'laser' | 'both'>(a.printers ?? 'phone');
   const [salesman, setSalesman] = useState(shop.salesman_can_edit_rate);
   const [limit, setLimit] = useState(shop.voice_daily_limit == null ? '' : String(shop.voice_daily_limit));
   const [model, setModel] = useState(shop.voice_model ?? 'standard');
@@ -461,6 +462,7 @@ function ShopSettingsCard({ shop, isOwner, onSaved }: { shop: Shop; isOwner: boo
       await hisabix.updateSettings(shop.id, {
         rate_autofill: rate === 'phone' ? null : rate === 'yes',
         custom_units: units.trim() || null,
+        printers: printers === 'phone' ? null : printers,
         salesman_can_edit_rate: salesman,
         voice_daily_limit: limit.trim() === '' ? null : Number(limit),
         voice_model: model,
@@ -487,6 +489,14 @@ function ShopSettingsCard({ shop, isOwner, onSaved }: { shop: Shop; isOwner: boo
             <option value="phone">Each phone decides</option>
             <option value="yes">Yes, on every phone</option>
             <option value="no">No, on every phone</option>
+          </Select>
+        </Field>
+        <Field label="Printer type" hint="The app shows only this type; the shop picks A4 / A5 and the printer">
+          <Select value={printers} disabled={ro} onChange={(e) => setPrinters(e.target.value as typeof printers)}>
+            <option value="phone">Each device decides</option>
+            <option value="thermal">Thermal only</option>
+            <option value="laser">Laser / WiFi only (A4 / A5)</option>
+            <option value="both">Both thermal and laser</option>
           </Select>
         </Field>
         <Field label="Salesman can change rates">

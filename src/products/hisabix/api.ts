@@ -63,11 +63,13 @@ export interface Shop extends ErpLicenceFields {
   id: string; code: string; name: string; phone: string | null; address: string | null;
   business_type: BusinessType; business_note: string | null; status: 'active' | 'blocked'; blocked_reason: string | null;
   licence_expires_at: string; max_devices: number; salesman_can_edit_rate: boolean; created_at: string;
-  admin_settings?: { rate_autofill?: boolean; custom_units?: string };
+  admin_settings?: { rate_autofill?: boolean; custom_units?: string; printers?: PrinterType };
   voice_daily_limit?: number | null; voice_model?: 'standard' | 'better'; min_app_build?: number | null;
 }
+/** Printer types a shop uses; set here, the app shows only that type. */
+export type PrinterType = 'thermal' | 'laser' | 'both';
 export interface ShopSettingsInput {
-  rate_autofill?: boolean | null; custom_units?: string | null; salesman_can_edit_rate?: boolean;
+  rate_autofill?: boolean | null; custom_units?: string | null; printers?: PrinterType | null; salesman_can_edit_rate?: boolean;
   voice_daily_limit?: number | null; voice_model?: 'standard' | 'better'; min_app_build?: number | null;
 }
 export interface PlatformSettings { min_app_build: number | null; notice: string | null; notice_until: string | null; updated_at: string }
