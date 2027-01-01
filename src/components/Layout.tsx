@@ -15,6 +15,7 @@ const nav: { section: string | null; product?: Product; items: NavItem[] }[] = [
       { to: '/hisabix/shops/new', label: 'New shop', icon: PlusCircle, owner: true },
       { to: '/hisabix/app-settings', label: 'App updates & notice', icon: Megaphone },
       { to: '/audit', label: 'Audit log', icon: History },
+      { to: '/hisabix/admin-users', label: 'Admin users', icon: UserCog, owner: true },
     ],
   },
   {

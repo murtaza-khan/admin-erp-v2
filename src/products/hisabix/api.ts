@@ -151,6 +151,28 @@ export interface ShopProduct {
   sold_90d: { times: number; last_at: string; last_rate: number; last_unit: string } | null;
 }
 
+export interface VoiceBill {
+  id: string; invoice_no: string; created_at: string; status: string; customer_name: string | null; total: number;
+  voice_transcript: string; salesman: string | null;
+  items: { description: string; quantity: number; unit_name: string; rate: number; line_total: number; is_new: boolean }[];
+}
+export interface ReportDay {
+  day: string; bills: number; sale: number; cash_sale: number; credit_sale: number; returns: number; discount: number;
+  voice_bills: number; received: number; paid_at_bill: number;
+}
+export interface ShopReport {
+  from: string; to: string;
+  totals: Omit<ReportDay, 'day'> & { cancelled: number };
+  per_day: ReportDay[];
+  salesmen: { name: string; bills: number; sale: number; voice_bills: number }[];
+  top_items: { name: string; times: number; amount: number; qty: Record<string, number> }[];
+  lines_truncated: boolean;
+}
+export interface AdminUser {
+  user_id: string; full_name: string; role: 'owner' | 'support'; is_active: boolean; created_at: string;
+  email: string | null; last_sign_in_at: string | null; is_me: boolean;
+}
+
 export interface CreateShopInput {
   name: string; phone?: string; address?: string; business_type: BusinessType; business_note?: string;
   /** The shop logs in with this (unique across all shops). */
@@ -212,6 +234,14 @@ export const hisabix = {
     call<{ total: number; bills: BillRow[] }>('list_bills', { shop_id: shopId, ...f }),
   syncOverview: () => call<{ issues: SyncIssue[] }>('sync_overview').then((r) => r.issues),
   listProducts: (shopId: string) => call<{ products: ShopProduct[] }>('list_products', { shop_id: shopId }).then((r) => r.products),
+  listVoiceBills: (shopId: string, f: { from?: string; to?: string; limit?: number; offset?: number }) =>
+    call<{ total: number; bills: VoiceBill[] }>('list_voice_bills', { shop_id: shopId, ...f }),
+  shopReport: (shopId: string, from: string, to: string) => call<ShopReport>('shop_report', { shop_id: shopId, from, to }),
+  listOperators: () => call<{ operators: AdminUser[] }>('list_operators').then((r) => r.operators),
+  addOperator: (input: { email: string; full_name: string; role: 'owner' | 'support' }) =>
+    call<{ email: string; password: string }>('add_operator', { ...input }),
+  setOperator: (userId: string, patch: { role?: 'owner' | 'support'; is_active?: boolean }) =>
+    call<{ ok: true }>('set_operator', { user_id: userId, ...patch }),
   getBill: (billId: string) => call<BillDetail>('get_bill', { bill_id: billId }),
   listCustomers: (shopId: string) => call<{ customers: KhataCustomer[] }>('list_customers', { shop_id: shopId }).then((r) => r.customers),
   createShop: (input: CreateShopInput) => call<CreateShopResult>('create_shop', { ...input }),

@@ -12,6 +12,9 @@ import { ShopDetailPage } from '@/products/hisabix/ShopDetailPage';
 import { ShopBillsPage } from '@/products/hisabix/ShopBillsPage';
 import { ShopKhataPage } from '@/products/hisabix/ShopKhataPage';
 import { ShopItemsPage } from '@/products/hisabix/ShopItemsPage';
+import { ShopVoicePage } from '@/products/hisabix/ShopVoicePage';
+import { ShopReportPage } from '@/products/hisabix/ShopReportPage';
+import { AdminUsersPage } from '@/products/hisabix/AdminUsersPage';
 import { AppSettingsPage } from '@/products/hisabix/AppSettingsPage';
 import { ErpOverviewPage } from '@/products/erp/ErpOverviewPage';
 import { WorkspacesPage } from '@/products/erp/WorkspacesPage';
@@ -41,6 +44,9 @@ export function App() {
           <Route path="hisabix/shops/:id/bills" element={<ShopBillsPage />} />
           <Route path="hisabix/shops/:id/khata" element={<ShopKhataPage />} />
           <Route path="hisabix/shops/:id/items" element={<ShopItemsPage />} />
+          <Route path="hisabix/shops/:id/voice" element={<ShopVoicePage />} />
+          <Route path="hisabix/shops/:id/reports" element={<ShopReportPage />} />
+          {hisabixOperator?.role === 'owner' && <Route path="hisabix/admin-users" element={<AdminUsersPage />} />}
           <Route path="hisabix/app-settings" element={<AppSettingsPage />} />
           <Route path="audit" element={<AuditPage />} />
         </Route>

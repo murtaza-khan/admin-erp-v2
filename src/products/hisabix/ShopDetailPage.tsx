@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Ban, BookUser, CalendarPlus, Package, CheckCircle2, Download, KeyRound, Pencil, ReceiptText, Smartphone } from 'lucide-react';
+import { ArrowLeft, Ban, BarChart3, BookUser, CalendarPlus, Mic, Package, CheckCircle2, Download, KeyRound, Pencil, ReceiptText, Smartphone } from 'lucide-react';
 import { DailyBars } from '@/components/DailyBars';
 import { NotesCard } from '@/components/NotesCard';
 import { downloadCsv } from '@/lib/csv';
@@ -65,7 +65,9 @@ export function ShopDetailPage() {
         actions={<>
           <Link to={`/hisabix/shops/${shop.id}/bills`}><Button variant="secondary"><ReceiptText size={16} /> Bills</Button></Link>
           <Link to={`/hisabix/shops/${shop.id}/khata`}><Button variant="secondary"><BookUser size={16} /> Khata</Button></Link>
+          <Link to={`/hisabix/shops/${shop.id}/reports`}><Button variant="secondary"><BarChart3 size={16} /> Reports</Button></Link>
           <Link to={`/hisabix/shops/${shop.id}/items`}><Button variant="secondary"><Package size={16} /> Items</Button></Link>
+          <Link to={`/hisabix/shops/${shop.id}/voice`}><Button variant="secondary"><Mic size={16} /> Voice</Button></Link>
           {isOwner && (<>
           <Button variant="secondary" disabled={busy} onClick={() => act(async () => {
             const { rows, truncated } = await hisabix.exportBills(shop.id, 90);
