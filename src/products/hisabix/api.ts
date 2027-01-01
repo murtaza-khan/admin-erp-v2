@@ -141,6 +141,16 @@ export interface KhataCustomer {
   is_active: boolean; created_at: string; balance: number; last_bill_at: string | null;
 }
 
+export interface SyncIssue {
+  shop_id: string; code: string; name: string; device: string; device_name: string | null;
+  kind: 'missing_bills' | 'offline' | 'old_app'; count?: number; app_version?: string | null; at: string | null;
+}
+export interface ShopProduct {
+  id: string; name: string; base_unit: string; is_active: boolean; created_at: string;
+  units: { name: string; factor: number }[]; aliases: string[];
+  sold_90d: { times: number; last_at: string; last_rate: number; last_unit: string } | null;
+}
+
 export interface CreateShopInput {
   name: string; phone?: string; address?: string; business_type: BusinessType; business_note?: string;
   /** The shop logs in with this (unique across all shops). */
@@ -200,6 +210,8 @@ export const hisabix = {
   syncCheck: (shopId: string) => call<SyncCheck>('sync_check', { shop_id: shopId }),
   listBills: (shopId: string, f: BillFilters = {}) =>
     call<{ total: number; bills: BillRow[] }>('list_bills', { shop_id: shopId, ...f }),
+  syncOverview: () => call<{ issues: SyncIssue[] }>('sync_overview').then((r) => r.issues),
+  listProducts: (shopId: string) => call<{ products: ShopProduct[] }>('list_products', { shop_id: shopId }).then((r) => r.products),
   getBill: (billId: string) => call<BillDetail>('get_bill', { bill_id: billId }),
   listCustomers: (shopId: string) => call<{ customers: KhataCustomer[] }>('list_customers', { shop_id: shopId }).then((r) => r.customers),
   createShop: (input: CreateShopInput) => call<CreateShopResult>('create_shop', { ...input }),

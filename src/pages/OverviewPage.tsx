@@ -6,7 +6,7 @@ import { Badge, Button, Card, ErrorBox, Loading, Stat, type Tone } from '@/compo
 import { useAuth } from '@/auth/AuthProvider';
 import { useAsync } from '@/lib/useAsync';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { hisabix, type HisabixDashboard } from '@/products/hisabix/api';
+import { hisabix, type HisabixDashboard, type SyncIssue } from '@/products/hisabix/api';
 import { erp } from '@/products/erp/api';
 import type { AttentionKind, OperatorDashboard } from '@/products/erp/types';
 
@@ -36,7 +36,7 @@ const ERP_KIND: Record<AttentionKind, { tone: Tone; label: string; rank: number 
   inactive_workspace: { tone: 'slate', label: 'Gone quiet', rank: 7 },
 };
 
-function attentionItems(e: OperatorDashboard | null, h: HisabixDashboard | null): Attention[] {
+function attentionItems(e: OperatorDashboard | null, h: HisabixDashboard | null, sync: SyncIssue[] = []): Attention[] {
   const out: (Attention & { rank: number })[] = [];
   for (const [i, a] of (e?.attention ?? []).entries()) {
     const k = ERP_KIND[a.kind];
@@ -68,6 +68,21 @@ function attentionItems(e: OperatorDashboard | null, h: HisabixDashboard | null)
       to: `/hisabix/shops/${s.id}`, message: s.last_bill_at ? 'No bill in 7 days' : 'No bill saved yet', at: s.last_bill_at,
     });
   }
+  // Device problems seen from the server (bills missing, offline, app too old).
+  for (const [i, x] of sync.entries()) {
+    const who = `${x.name} (${x.code}) · ${x.device}`;
+    const to = `/hisabix/shops/${x.shop_id}`;
+    if (x.kind === 'missing_bills') {
+      out.push({ key: `hs${i}`, product: 'Hisabix', tone: 'red', label: 'Bills missing', rank: 1, name: who, to,
+        message: `${x.count} bill number(s) from this device have not reached the server`, at: x.at });
+    } else if (x.kind === 'offline') {
+      out.push({ key: `hs${i}`, product: 'Hisabix', tone: 'orange', label: 'Device offline', rank: 5, name: who, to,
+        message: `${x.device_name ?? 'Device'} not online for 3+ days: its bills may not be on the server`, at: x.at });
+    } else {
+      out.push({ key: `hs${i}`, product: 'Hisabix', tone: 'orange', label: 'Update needed', rank: 5, name: who, to,
+        message: `App v${x.app_version ?? '?'} is below the shop's minimum build`, at: x.at });
+    }
+  }
   return out.sort((a, b) => a.rank - b.rank);
 }
 
@@ -75,9 +90,10 @@ export function OverviewPage() {
   const { hisabixOperator, erp: erpSession } = useAuth();
   const e = useAsync(() => (erpSession ? erp.dashboard() : Promise.resolve(null)), [erpSession]);
   const h = useAsync(() => (hisabixOperator ? hisabix.dashboard() : Promise.resolve(null)), [hisabixOperator]);
+  const sync = useAsync(() => (hisabixOperator ? hisabix.syncOverview() : Promise.resolve([] as SyncIssue[])), [hisabixOperator]);
   const loading = e.loading || h.loading;
-  const reload = () => { e.reload(); h.reload(); };
-  const items = attentionItems(e.data ?? null, h.data ?? null);
+  const reload = () => { e.reload(); h.reload(); sync.reload(); };
+  const items = attentionItems(e.data ?? null, h.data ?? null, sync.data ?? []);
 
   return (
     <>
