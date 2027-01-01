@@ -22,6 +22,11 @@ import type {
   UpdateOperatorInput,
   UpdateOperatorSubscriptionInput,
   UpgradeRequestStatus,
+  ApproveSignupRequestInput,
+  ApproveSignupRequestResult,
+  SignupRequest,
+  SignupRequestList,
+  SignupRequestStatus,
   TwoFactorSetup,
   OperatorInvoice,
   OperatorInvoiceList,
@@ -193,6 +198,12 @@ export const erp = {
     ),
   setUserStatus: (userId: string, status: 'active' | 'disabled') =>
     request<void>('PATCH', `/operator/users/${encodeURIComponent(userId)}/status`, { status }),
+  listSignupRequests: (p: { status?: SignupRequestStatus; page?: number; limit?: number }) =>
+    request<SignupRequestList>('GET', `/operator/signup-requests${qs({ ...p })}`),
+  approveSignupRequest: (id: string, input: ApproveSignupRequestInput) =>
+    request<ApproveSignupRequestResult>('POST', `/operator/signup-requests/${encodeURIComponent(id)}/approve`, input),
+  rejectSignupRequest: (id: string, reason: string) =>
+    request<SignupRequest>('POST', `/operator/signup-requests/${encodeURIComponent(id)}/reject`, { reason }),
   listUpgradeRequests: (p: { status?: UpgradeRequestStatus; page?: number; limit?: number }) =>
     request<Paged<OperatorUpgradeRequest>>('GET', `/operator/upgrade-requests${qs({ ...p })}`),
   decideUpgradeRequest: (id: string, input: DecideUpgradeRequestInput) =>

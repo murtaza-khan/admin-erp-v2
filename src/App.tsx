@@ -21,6 +21,7 @@ import { WorkspacesPage } from '@/products/erp/WorkspacesPage';
 import { NewWorkspacePage } from '@/products/erp/NewWorkspacePage';
 import { WorkspaceDetailPage } from '@/products/erp/WorkspaceDetailPage';
 import { UpgradeRequestsPage } from '@/products/erp/UpgradeRequestsPage';
+import { SignupRequestsPage } from '@/products/erp/SignupRequestsPage';
 import { ErpAuditPage } from '@/products/erp/ErpAuditPage';
 import { OperatorsPage } from '@/products/erp/OperatorsPage';
 import { SecurityPage } from '@/products/erp/SecurityPage';
@@ -55,6 +56,7 @@ export function App() {
           <Route path="workspaces" element={<WorkspacesPage />} />
           <Route path="workspaces/new" element={<NewWorkspacePage />} />
           <Route path="workspaces/:id" element={<WorkspaceDetailPage />} />
+          <Route path="signup-requests" element={<SignupRequestsPage />} />
           <Route path="upgrade-requests" element={<UpgradeRequestsPage />} />
           <Route path="audit" element={<ErpAuditPage />} />
           <Route path="operators" element={<OperatorsPage />} />

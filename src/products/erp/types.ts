@@ -273,3 +273,64 @@ export interface RecordInvoicePaymentInput {
 }
 
 export interface SignupPolicy { mode: 'open' | 'closed'; trialDays: number | null }
+
+// Signup requests (2027-01) — mirrors packages/contracts operator.contract.ts.
+export type SignupRequestStatus = 'pending' | 'approved' | 'rejected';
+export const BUSINESS_TYPE_LABELS: Record<string, string> = {
+  retail_shop: 'Retail shop',
+  online_store: 'Online store',
+  retail_and_online: 'Shop + online',
+  wholesale: 'Wholesale / distributor',
+  other: 'Other',
+};
+export const CATEGORY_LABELS: Record<string, string> = {
+  clothing: 'Clothing & fashion',
+  cosmetics: 'Cosmetics & skincare',
+  electronics: 'Electronics & mobiles',
+  grocery: 'Grocery & general',
+  pharmacy: 'Pharmacy',
+  other: 'Other',
+};
+export const CHANNEL_LABELS: Record<string, string> = {
+  shop: 'Shop',
+  shopify: 'Shopify',
+  daraz: 'Daraz',
+  woocommerce: 'WooCommerce',
+  social: 'Instagram/Facebook',
+  whatsapp: 'WhatsApp',
+};
+export interface SignupRequest {
+  id: string;
+  fullName: string;
+  email: string;
+  whatsapp: string;
+  businessName: string;
+  businessType: string;
+  city: string;
+  country: string;
+  category?: string;
+  branches?: string;
+  salesChannels: string[];
+  planId?: PlanId;
+  message?: string;
+  status: SignupRequestStatus;
+  createdAt: string;
+  decidedAt?: string;
+  decidedByEmail?: string;
+  rejectReason?: string;
+  workspaceId?: string;
+}
+export interface SignupRequestList extends Paged<SignupRequest> { pendingCount: number }
+export interface ApproveSignupRequestInput {
+  workspaceName: string;
+  workspaceSlug: string;
+  planId: PlanId;
+  billingInterval: BillingInterval;
+  licenceExpiresAt?: string;
+}
+export interface ApproveSignupRequestResult {
+  request: SignupRequest;
+  workspace: OperatorWorkspaceRow;
+  ownerCreated: boolean;
+  welcomeSent: boolean;
+}
