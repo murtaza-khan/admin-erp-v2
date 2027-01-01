@@ -115,6 +115,32 @@ export interface ExportedBill {
   subtotal: number; discount: number; total: number; previous_balance: number; voice_transcript: string | null;
 }
 
+// ---- Read-only shop data (sync check, bills, khata) ----
+export interface SeqSummary { count: number; highest: number; missing: number[]; missing_count: number; last_at: string | null }
+export interface SyncDevice {
+  code: string; device_name: string | null; is_active: boolean; last_seen_at: string | null;
+  app_version: string | null; app_build: number | null; bills: SeqSummary; returns: SeqSummary;
+}
+export interface SyncCheck { devices: SyncDevice[]; other_bills: number; total_bills: number }
+export interface BillRow {
+  id: string; invoice_no: string; created_at: string; status: 'confirmed' | 'void' | 'return';
+  customer_id: string | null; customer_name: string | null; subtotal: number; discount: number; total: number;
+  previous_balance: number; voice_transcript: string | null; return_of: string | null; salesman: string | null; paid: number;
+}
+export interface BillFilters { from?: string; to?: string; status?: string; device?: string; q?: string; cash_only?: boolean; limit?: number; offset?: number }
+export interface BillDetail {
+  bill: BillRow & { notes: string | null };
+  items: { description: string; quantity: number; unit_name: string; rate: number; line_total: number; discount: number | null }[];
+  payments: { amount: number; method: string; note: string | null; created_at: string }[];
+  returns: { id: string; invoice_no: string; created_at: string; total: number; status: string }[];
+  customer: { id: string; name: string; phone: string | null; address: string | null } | null;
+  original: { id: string; invoice_no: string } | null;
+}
+export interface KhataCustomer {
+  id: string; name: string; phone: string | null; address: string | null; opening_balance: number;
+  is_active: boolean; created_at: string; balance: number; last_bill_at: string | null;
+}
+
 export interface CreateShopInput {
   name: string; phone?: string; address?: string; business_type: BusinessType; business_note?: string;
   /** The shop logs in with this (unique across all shops). */
@@ -171,6 +197,11 @@ export const hisabix = {
   setTags: (shopId: string, tags: string[]) => call<{ tags: string[] }>('set_tags', { shop_id: shopId, tags }),
   exportBills: (shopId: string, days: number) =>
     call<{ rows: ExportedBill[]; truncated: boolean }>('export_bills', { shop_id: shopId, days }),
+  syncCheck: (shopId: string) => call<SyncCheck>('sync_check', { shop_id: shopId }),
+  listBills: (shopId: string, f: BillFilters = {}) =>
+    call<{ total: number; bills: BillRow[] }>('list_bills', { shop_id: shopId, ...f }),
+  getBill: (billId: string) => call<BillDetail>('get_bill', { bill_id: billId }),
+  listCustomers: (shopId: string) => call<{ customers: KhataCustomer[] }>('list_customers', { shop_id: shopId }).then((r) => r.customers),
   createShop: (input: CreateShopInput) => call<CreateShopResult>('create_shop', { ...input }),
   findByErpWorkspace: (erpWorkspaceId: string) =>
     call<{ shop: LinkedShop | null }>('find_by_erp_workspace', { erp_workspace_id: erpWorkspaceId }).then((r) => r.shop),

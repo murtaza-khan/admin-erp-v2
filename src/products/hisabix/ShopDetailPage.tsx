@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Ban, CalendarPlus, CheckCircle2, Download, KeyRound, Pencil, Smartphone } from 'lucide-react';
+import { ArrowLeft, Ban, BookUser, CalendarPlus, CheckCircle2, Download, KeyRound, Pencil, ReceiptText, Smartphone } from 'lucide-react';
 import { DailyBars } from '@/components/DailyBars';
 import { NotesCard } from '@/components/NotesCard';
 import { downloadCsv } from '@/lib/csv';
@@ -11,6 +11,7 @@ import { useAsync } from '@/lib/useAsync';
 import { ago, daysLeft, fmtDate, toDateInput } from '@/lib/format';
 import { BUSINESS_TYPES, erpManaged, hisabix, licenceState, type BusinessType, type Shop } from './api';
 import { AuditList } from '@/pages/AuditPage';
+import { SyncCheckCard } from './SyncCheckCard';
 
 type Dialog =
   | { kind: 'block' }
@@ -61,8 +62,10 @@ export function ShopDetailPage() {
       <PageHeader
         title={shop.name}
         subtitle={`${shop.code} · ${BUSINESS_TYPES[shop.business_type] ?? shop.business_type}${shop.phone ? ` · ${shop.phone}` : ''}`}
-        actions={
-          isOwner && (<>
+        actions={<>
+          <Link to={`/hisabix/shops/${shop.id}/bills`}><Button variant="secondary"><ReceiptText size={16} /> Bills</Button></Link>
+          <Link to={`/hisabix/shops/${shop.id}/khata`}><Button variant="secondary"><BookUser size={16} /> Khata</Button></Link>
+          {isOwner && (<>
           <Button variant="secondary" disabled={busy} onClick={() => act(async () => {
             const { rows, truncated } = await hisabix.exportBills(shop.id, 90);
             downloadCsv(`${shop.code}-bills-90-days.csv`,
@@ -81,8 +84,8 @@ export function ShopDetailPage() {
               <Ban size={16} /> Block shop
             </Button>
           )}
-          </>)
-        }
+          </>)}
+        </>}
       />
       <div className="mb-4"><ErrorBox>{actionError}</ErrorBox></div>
       {shop.status === 'blocked' && (
@@ -261,6 +264,8 @@ export function ShopDetailPage() {
             </tbody>
           </table>
         </Card>
+
+        <SyncCheckCard shopId={shop.id} />
 
         <Card title="History" className="xl:col-span-3">
           <AuditList entries={history} showShop={false} />

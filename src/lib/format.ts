@@ -24,3 +24,9 @@ export function ago(iso?: string | null) {
 
 /** yyyy-mm-dd for <input type="date"> */
 export const toDateInput = (iso: string) => new Date(iso).toISOString().slice(0, 10);
+
+/** Rupees, whole numbers: "Rs 12,500". */
+export const rs = (n: number | string | null | undefined) => `Rs ${Math.round(Number(n ?? 0)).toLocaleString('en-PK')}`;
+
+/** Quantity without trailing zeros: 2, 2.5 */
+export const qty = (n: number | string) => Number(n).toLocaleString('en-PK', { maximumFractionDigits: 3 });
